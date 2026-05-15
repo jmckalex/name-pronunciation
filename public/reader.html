@@ -227,7 +227,7 @@
                 <span class="given">${escapeHtml(r.given_name)}</span>
                 ${r.phonetic ? `<div class="phonetic">${escapeHtml(r.phonetic)}</div>` : ''}
               </div>
-              <audio controls preload="none" src="/recordings/${r.filename}"></audio>
+              <audio controls preload="metadata" src="/recordings/${r.filename}"></audio>
             </div>
           `).join('')}
         </div>
