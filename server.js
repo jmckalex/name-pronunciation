@@ -77,7 +77,7 @@ app.delete('/api/recordings/:id', (req, res) => {
   res.json({ success: true });
 });
 
-app.listen(PORT, () => {
+app.listen(PORT, '127.0.0.1', () => {
   console.log(`Server running on http://localhost:${PORT}`);
   console.log(`  Student page:  http://localhost:${PORT}/`);
   console.log(`  Reader page:   http://localhost:${PORT}/reader.html`);
