@@ -287,9 +287,9 @@
 
       <label for="device">Microphone</label>
       <select id="device">
-        <option value="">— grant permission to see microphones —</option>
+        <option value="">System default microphone</option>
       </select>
-      <div class="hint" id="device-hint">If you're on a laptop in clamshell mode, make sure the right microphone is selected.</div>
+      <div class="hint" id="device-hint">After your first recording, other available microphones will appear here.</div>
 
       <div style="margin-top: 1.4em;">
         <div class="level-meter idle"><div class="level-meter-bar" id="levelBar"></div></div>
@@ -338,33 +338,44 @@
     const levelBar = document.getElementById('levelBar');
     const levelMeter = document.querySelector('.level-meter');
 
-    // === Device enumeration ===
-    // Labels are only revealed after the first permission grant, so we
-    // request audio once on page load to populate the list. If the user
-    // refuses, the picker stays empty and they get the system default.
-    async function populateDevices() {
-      try {
-        // Brief permission probe — get a stream just to unlock device labels
-        const probe = await navigator.mediaDevices.getUserMedia({ audio: true });
-        probe.getTracks().forEach(t => t.stop());
+    // === Device detection ===
+    // iOS abstracts microphone selection at the OS level — enumerateDevices()
+    // returns a generic "default" entry and changing it has no effect.
+    // We hide the picker there. On desktop, we populate the list AFTER the
+    // first successful getUserMedia, not before, to avoid probing for
+    // permission unnecessarily on page load.
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+                  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
+    if (isIOS) {
+      // Hide the device picker block entirely on iOS
+      document.querySelector('label[for="device"]').style.display = 'none';
+      deviceSelect.style.display = 'none';
+      document.getElementById('device-hint').style.display = 'none';
+    }
+
+    let devicesPopulated = false;
+
+    async function populateDevicesFromCurrentStream() {
+      // Called only AFTER getUserMedia has succeeded at least once,
+      // so device labels are available without an extra permission probe.
+      if (isIOS || devicesPopulated) return;
+      try {
         const devices = await navigator.mediaDevices.enumerateDevices();
         const mics = devices.filter(d => d.kind === 'audioinput');
+        if (mics.length === 0) return;
 
+        const currentSelection = deviceSelect.value;
         deviceSelect.innerHTML = '';
-        if (mics.length === 0) {
-          deviceSelect.innerHTML = '<option value="">No microphones found</option>';
-          return;
-        }
-
         mics.forEach((mic, i) => {
           const opt = document.createElement('option');
           opt.value = mic.deviceId;
           opt.textContent = mic.label || `Microphone ${i + 1}`;
           deviceSelect.appendChild(opt);
         });
+        if (currentSelection) deviceSelect.value = currentSelection;
+        devicesPopulated = true;
       } catch (err) {
-        deviceSelect.innerHTML = '<option value="">Microphone permission denied</option>';
         console.warn('Could not enumerate devices:', err);
       }
     }
@@ -493,6 +504,10 @@
         const stream = await navigator.mediaDevices.getUserMedia(constraints);
         currentStream = stream;
 
+        // First-time-only: populate the device picker now that labels are
+        // accessible (browsers only reveal them after permission is granted)
+        populateDevicesFromCurrentStream();
+
         mediaRecorder = new MediaRecorder(stream);
         chunks = [];
 
@@ -586,20 +601,10 @@
       }
     });
 
-    // Repopulate device list when devices change (e.g. headphones plugged in)
-    if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
-      navigator.mediaDevices.addEventListener('devicechange', populateDevices);
-    }
-
-    // Trigger device enumeration on first user interaction with the device select
-    deviceSelect.addEventListener('focus', () => {
-      if (deviceSelect.options.length === 1 && !deviceSelect.options[0].value) {
-        populateDevices();
-      }
-    }, { once: true });
-
-    // Also populate when the user starts to record, if not done yet
-    // (covers the case where the user skips clicking on the dropdown)
+    // Note: we deliberately do NOT listen for 'devicechange' here.
+    // On iOS, stopping a probe stream triggers devicechange, which would
+    // cause an infinite loop if we tried to re-probe. On desktop, the
+    // user can refresh the page if they plug in new hardware mid-session.
   </script>
 </body>
 </html>
