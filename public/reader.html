@@ -4,73 +4,191 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Pronunciation Guide — Reader View</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
   <style>
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-      max-width: 800px;
-      margin: 2em auto;
-      padding: 0 1em;
-      line-height: 1.5;
-      color: #222;
+    :root {
+      --ink: #1a1814;
+      --ink-soft: #4a463e;
+      --ink-faint: #8a857a;
+      --paper: #faf8f3;
+      --paper-warm: #f3eee2;
+      --rule: #d9d2c1;
+      --accent: #8a3324;
+      --accent-soft: #b8553e;
+      --hover: #efe9d8;
+      --serif: "Crimson Pro", Georgia, "Times New Roman", serif;
+      --sans: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
     }
-    h1 { font-weight: 400; }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: var(--serif);
+      font-size: 19px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .container {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 3em 1.5em 4em;
+    }
+
+    .eyebrow {
+      font-family: var(--sans);
+      font-size: 0.7em;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--ink-faint);
+      margin-bottom: 1em;
+    }
+
+    h1 {
+      font-family: var(--serif);
+      font-weight: 500;
+      font-size: 2.4em;
+      line-height: 1.1;
+      margin: 0 0 0.4em 0;
+      letter-spacing: -0.01em;
+    }
+    h1 em { font-style: italic; color: var(--accent); }
+
+    .lede {
+      font-size: 1.05em;
+      color: var(--ink-soft);
+      margin-bottom: 2em;
+      font-style: italic;
+    }
+
+    .count {
+      font-family: var(--sans);
+      font-size: 0.78em;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-faint);
+      margin-bottom: 0.8em;
+    }
+
     .search {
       width: 100%;
-      padding: 0.7em;
-      font-size: 1em;
-      border: 1px solid #ccc;
-      border-radius: 4px;
-      box-sizing: border-box;
-      margin-bottom: 1.5em;
+      padding: 0.8em 1em;
+      font-family: var(--serif);
+      font-size: 1.05em;
+      background: var(--paper);
+      color: var(--ink);
+      border: 1px solid var(--rule);
+      border-radius: 2px;
+      margin-bottom: 2.4em;
+      transition: border-color 0.15s ease;
     }
-    .letter-group {
-      margin-top: 1.5em;
+    .search:focus {
+      outline: none;
+      border-color: var(--accent);
     }
+    .search::placeholder { color: var(--ink-faint); font-style: italic; }
+
+    .letter-group { margin-bottom: 2em; }
+
     .letter-header {
-      font-size: 1.4em;
-      font-weight: bold;
-      color: #555;
-      border-bottom: 2px solid #ddd;
+      font-family: var(--serif);
+      font-weight: 500;
+      font-size: 1.8em;
+      color: var(--accent);
+      border-bottom: 1px solid var(--rule);
       padding-bottom: 0.2em;
-      margin-bottom: 0.6em;
+      margin-bottom: 0.4em;
+      letter-spacing: -0.01em;
     }
+
     .entry {
       display: flex;
       align-items: center;
-      gap: 1em;
-      padding: 0.7em;
-      border-bottom: 1px solid #eee;
+      gap: 1.2em;
+      padding: 0.9em 0.6em;
+      border-bottom: 1px solid rgba(217, 210, 193, 0.5);
+      transition: background 0.1s ease;
     }
-    .entry:hover { background: #fafafa; }
-    .name { flex: 1; min-width: 0; }
-    .surname { font-weight: bold; }
-    .given { color: #555; }
-    .phonetic {
+    .entry:hover { background: var(--hover); }
+    .entry:last-child { border-bottom: none; }
+
+    .name {
+      flex: 1;
+      min-width: 0;
+    }
+    .surname {
+      font-weight: 600;
+      font-size: 1.1em;
+      color: var(--ink);
+    }
+    .given {
+      color: var(--ink-soft);
       font-style: italic;
-      color: #777;
-      font-size: 0.9em;
-      margin-top: 0.2em;
     }
+    .phonetic {
+      font-family: var(--sans);
+      font-size: 0.82em;
+      color: var(--ink-faint);
+      margin-top: 0.3em;
+      letter-spacing: 0.02em;
+    }
+    .phonetic::before { content: '/'; margin-right: 0.2em; }
+    .phonetic::after { content: '/'; margin-left: 0.2em; }
+
     audio {
       flex-shrink: 0;
-      height: 32px;
+      height: 36px;
+      filter: sepia(8%) saturate(0.9);
     }
+
     .empty {
       text-align: center;
-      color: #888;
-      padding: 2em;
+      color: var(--ink-faint);
+      padding: 3em 1em;
+      font-style: italic;
+      font-size: 1.05em;
     }
-    .count {
-      color: #777;
-      font-size: 0.9em;
+
+    footer {
+      margin-top: 4em;
+      padding-top: 1.5em;
+      border-top: 1px solid var(--rule);
+      font-family: var(--sans);
+      font-size: 0.78em;
+      color: var(--ink-faint);
+      text-align: center;
+    }
+
+    @media (max-width: 600px) {
+      html, body { font-size: 17px; }
+      .container { padding: 2em 1.2em 3em; }
+      h1 { font-size: 1.9em; }
+      .entry { flex-direction: column; align-items: flex-start; gap: 0.5em; }
+      audio { width: 100%; }
     }
   </style>
 </head>
 <body>
-  <h1>Pronunciation guide</h1>
-  <p class="count" id="count">Loading…</p>
-  <input type="text" class="search" id="search" placeholder="Search by surname or given name…">
-  <div id="list"></div>
+  <div class="container">
+    <div class="eyebrow">Reader's View</div>
+    <h1>Pronunciation <em>Guide</em></h1>
+    <p class="lede">Listen through the recordings in advance — a moment's preparation in honour of each graduating student.</p>
+
+    <div class="count" id="count">Loading…</div>
+    <input type="text" class="search" id="search" placeholder="Search by surname or given name…">
+    <div id="list"></div>
+
+    <footer>
+      Recordings will be retained only until shortly after the ceremony.
+    </footer>
+  </div>
 
   <script>
     let allRecordings = [];
@@ -87,7 +205,7 @@
       count.textContent = `${recordings.length} recording${recordings.length === 1 ? '' : 's'}`;
 
       if (recordings.length === 0) {
-        list.innerHTML = '<div class="empty">No recordings yet.</div>';
+        list.innerHTML = '<div class="empty">No recordings to display.</div>';
         return;
       }
 
