@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+
+# Database (created at runtime)
+*.db
+*.db-journal
+
+# Recordings (user-uploaded audio — never commit these)
+recordings/*
+!recordings/.gitkeep
+
+# Logs
+*.log
+npm-debug.log*
+
+# Environment / secrets
+.env
+.env.local
+
+# OS junk
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+*.swp

@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pronunciation Guide — Reader View</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      max-width: 800px;
+      margin: 2em auto;
+      padding: 0 1em;
+      line-height: 1.5;
+      color: #222;
+    }
+    h1 { font-weight: 400; }
+    .search {
+      width: 100%;
+      padding: 0.7em;
+      font-size: 1em;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      box-sizing: border-box;
+      margin-bottom: 1.5em;
+    }
+    .letter-group {
+      margin-top: 1.5em;
+    }
+    .letter-header {
+      font-size: 1.4em;
+      font-weight: bold;
+      color: #555;
+      border-bottom: 2px solid #ddd;
+      padding-bottom: 0.2em;
+      margin-bottom: 0.6em;
+    }
+    .entry {
+      display: flex;
+      align-items: center;
+      gap: 1em;
+      padding: 0.7em;
+      border-bottom: 1px solid #eee;
+    }
+    .entry:hover { background: #fafafa; }
+    .name { flex: 1; min-width: 0; }
+    .surname { font-weight: bold; }
+    .given { color: #555; }
+    .phonetic {
+      font-style: italic;
+      color: #777;
+      font-size: 0.9em;
+      margin-top: 0.2em;
+    }
+    audio {
+      flex-shrink: 0;
+      height: 32px;
+    }
+    .empty {
+      text-align: center;
+      color: #888;
+      padding: 2em;
+    }
+    .count {
+      color: #777;
+      font-size: 0.9em;
+    }
+  </style>
+</head>
+<body>
+  <h1>Pronunciation guide</h1>
+  <p class="count" id="count">Loading…</p>
+  <input type="text" class="search" id="search" placeholder="Search by surname or given name…">
+  <div id="list"></div>
+
+  <script>
+    let allRecordings = [];
+
+    async function load() {
+      const res = await fetch('/api/recordings');
+      allRecordings = await res.json();
+      render(allRecordings);
+    }
+
+    function render(recordings) {
+      const list = document.getElementById('list');
+      const count = document.getElementById('count');
+      count.textContent = `${recordings.length} recording${recordings.length === 1 ? '' : 's'}`;
+
+      if (recordings.length === 0) {
+        list.innerHTML = '<div class="empty">No recordings yet.</div>';
+        return;
+      }
+
+      // Group by first letter of surname
+      const groups = {};
+      for (const r of recordings) {
+        const letter = (r.surname[0] || '?').toUpperCase();
+        if (!groups[letter]) groups[letter] = [];
+        groups[letter].push(r);
+      }
+
+      const html = Object.keys(groups).sort().map(letter => `
+        <div class="letter-group">
+          <div class="letter-header">${letter}</div>
+          ${groups[letter].map(r => `
+            <div class="entry">
+              <div class="name">
+                <span class="surname">${escapeHtml(r.surname)}</span>,
+                <span class="given">${escapeHtml(r.given_name)}</span>
+                ${r.phonetic ? `<div class="phonetic">${escapeHtml(r.phonetic)}</div>` : ''}
+              </div>
+              <audio controls preload="none" src="/recordings/${r.filename}"></audio>
+            </div>
+          `).join('')}
+        </div>
+      `).join('');
+
+      list.innerHTML = html;
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    document.getElementById('search').addEventListener('input', e => {
+      const q = e.target.value.toLowerCase().trim();
+      if (!q) { render(allRecordings); return; }
+      const filtered = allRecordings.filter(r =>
+        r.surname.toLowerCase().includes(q) ||
+        r.given_name.toLowerCase().includes(q)
+      );
+      render(filtered);
+    });
+
+    load();
+  </script>
+</body>
+</html>

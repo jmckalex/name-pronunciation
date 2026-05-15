@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pronounce Your Name — Graduation</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      max-width: 560px;
+      margin: 2em auto;
+      padding: 0 1em;
+      line-height: 1.5;
+      color: #222;
+    }
+    h1 { font-weight: 400; }
+    label { display: block; margin-top: 1em; font-size: 0.9em; color: #555; }
+    input[type="text"] {
+      width: 100%;
+      padding: 0.6em;
+      font-size: 1em;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      box-sizing: border-box;
+    }
+    .hint { font-size: 0.85em; color: #777; margin-top: 0.3em; }
+    .record-area {
+      margin-top: 1.5em;
+      padding: 1.2em;
+      background: #f5f5f5;
+      border-radius: 6px;
+      text-align: center;
+    }
+    button {
+      padding: 0.7em 1.4em;
+      font-size: 1em;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      margin: 0.3em;
+    }
+    .btn-record { background: #c33; color: white; }
+    .btn-record.recording { background: #555; }
+    .btn-stop { background: #555; color: white; }
+    .btn-submit { background: #2a7; color: white; font-weight: bold; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    .status { margin-top: 0.8em; font-style: italic; color: #555; min-height: 1.2em; }
+    audio { display: block; margin: 1em auto; width: 100%; }
+    .success {
+      margin-top: 1em;
+      padding: 1em;
+      background: #dfd;
+      border: 1px solid #2a7;
+      border-radius: 4px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <h1>Record your name for graduation</h1>
+  <p>Help us pronounce your name correctly. Type it in, then record yourself saying it (just the name — first and last is fine).</p>
+
+  <label for="given">Given name(s)</label>
+  <input type="text" id="given" placeholder="e.g. Maria José">
+
+  <label for="surname">Surname</label>
+  <input type="text" id="surname" placeholder="e.g. García-López">
+
+  <label for="phonetic">Phonetic spelling <span style="color:#999">(optional)</span></label>
+  <input type="text" id="phonetic" placeholder="e.g. ma-REE-ah ho-SAY gar-SEE-ah LOH-pez">
+  <div class="hint">If you'd like to give a rough phonetic guide alongside your recording, write it here.</div>
+
+  <div class="record-area">
+    <button id="recordBtn" class="btn-record">🎙 Start recording</button>
+    <button id="stopBtn" class="btn-stop" disabled>⏹ Stop</button>
+    <div class="status" id="status">Click "Start recording", then say your name.</div>
+    <audio id="playback" controls style="display:none"></audio>
+    <button id="submitBtn" class="btn-submit" disabled>Submit recording</button>
+  </div>
+
+  <div class="success" id="success">
+    ✓ Thank you! Your recording has been submitted.
+    <button onclick="window.location.reload()" style="display:block; margin-top:0.6em; background:#888; color:white;">Record another</button>
+  </div>
+
+  <script>
+    let mediaRecorder = null;
+    let chunks = [];
+    let audioBlob = null;
+
+    const recordBtn = document.getElementById('recordBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const submitBtn = document.getElementById('submitBtn');
+    const playback = document.getElementById('playback');
+    const status = document.getElementById('status');
+    const success = document.getElementById('success');
+
+    recordBtn.addEventListener('click', async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        mediaRecorder = new MediaRecorder(stream);
+        chunks = [];
+
+        mediaRecorder.ondataavailable = e => chunks.push(e.data);
+        mediaRecorder.onstop = () => {
+          audioBlob = new Blob(chunks, { type: 'audio/webm' });
+          playback.src = URL.createObjectURL(audioBlob);
+          playback.style.display = 'block';
+          submitBtn.disabled = false;
+          status.textContent = 'Listen back, then submit (or re-record).';
+          // Stop microphone access
+          stream.getTracks().forEach(t => t.stop());
+        };
+
+        mediaRecorder.start();
+        recordBtn.classList.add('recording');
+        recordBtn.textContent = '🎙 Recording…';
+        recordBtn.disabled = true;
+        stopBtn.disabled = false;
+        submitBtn.disabled = true;
+        playback.style.display = 'none';
+        status.textContent = 'Recording — say your name clearly.';
+      } catch (err) {
+        status.textContent = 'Microphone access denied or unavailable.';
+        console.error(err);
+      }
+    });
+
+    stopBtn.addEventListener('click', () => {
+      if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+        mediaRecorder.stop();
+      }
+      recordBtn.classList.remove('recording');
+      recordBtn.textContent = '🎙 Record again';
+      recordBtn.disabled = false;
+      stopBtn.disabled = true;
+    });
+
+    submitBtn.addEventListener('click', async () => {
+      const givenName = document.getElementById('given').value.trim();
+      const surname = document.getElementById('surname').value.trim();
+      const phonetic = document.getElementById('phonetic').value.trim();
+
+      if (!givenName || !surname) {
+        status.textContent = 'Please enter both given name and surname.';
+        return;
+      }
+      if (!audioBlob) {
+        status.textContent = 'Please record your name first.';
+        return;
+      }
+
+      submitBtn.disabled = true;
+      status.textContent = 'Uploading…';
+
+      const formData = new FormData();
+      formData.append('audio', audioBlob, 'recording.webm');
+      formData.append('givenName', givenName);
+      formData.append('surname', surname);
+      formData.append('phonetic', phonetic);
+
+      try {
+        const res = await fetch('/api/submit', { method: 'POST', body: formData });
+        if (!res.ok) throw new Error('Upload failed');
+        success.style.display = 'block';
+        document.querySelector('.record-area').style.display = 'none';
+      } catch (err) {
+        status.textContent = 'Upload failed. Please try again.';
+        submitBtn.disabled = false;
+        console.error(err);
+      }
+    });
+  </script>
+</body>
+</html>

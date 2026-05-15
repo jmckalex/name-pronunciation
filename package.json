@@ -1,0 +1,18 @@
+{
+  "name": "name-pronunciation",
+  "version": "1.0.0",
+  "description": "Students record name pronunciations for a graduation reader to practise from",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "better-sqlite3": "^11.0.0",
+    "express": "^4.19.0",
+    "multer": "^1.4.5-lts.1"
+  }
+}
