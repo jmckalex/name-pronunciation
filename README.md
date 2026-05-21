@@ -21,7 +21,15 @@ It is deliberately minimal: a single recording per student, an optional phonetic
 
 **For the reader.** A separate page lists all submissions grouped alphabetically by surname, with a live search filter and inline audio players. Recordings are loaded lazily, so the page stays fast even with several hundred entries.
 
-**Behind the scenes.** A small Node/Express server, a SQLite database for the metadata, and audio files stored on disk as WebM/Opus. No external services, no third-party APIs, nothing to pay for.
+**For the administrator.** A password-protected admin page (`/admin.html`) shows the whole student roster in a searchable, sortable table that stays responsive even with many thousands of students. Records can be corrected individually in a detail panel, or selected and deleted in bulk. A roster can also be pre-loaded by uploading a spreadsheet — see "Importing a roster" below.
+
+**Behind the scenes.** A small Node/Express server, a SQLite database for the student roster, and audio files stored on disk as WebM/Opus. No external services, no third-party APIs, nothing to pay for.
+
+## Importing a roster
+
+Rather than waiting for every student to submit, an administrator can pre-load the roster from a spreadsheet. On the admin page, upload an `.xlsx` or `.csv` file: each row is one student, and columns are matched to fields by their header name — student ID, given name, surname, email, programme, department, phonetic, and about. Student ID, given name, and surname are required; unrecognised columns are reported and ignored.
+
+Students are matched by student ID, so re-uploading a corrected sheet updates existing records rather than duplicating them. A blank cell never overwrites data already held, so an administrative re-upload cannot erase a student's recording or other contributed content.
 
 ## Quick start (local development)
 
@@ -137,11 +145,13 @@ rsync -a /home/YOUR-USER/name-pronunciation/pronunciations.db \
 
 This application processes voice recordings of identifiable individuals, which constitute personal data under UK GDPR. Anyone deploying it for real use should review the following points with their institution's data protection officer.
 
-**Lawful basis.** Consent is the natural basis: students choose to record themselves, and the purpose (helping the reader pronounce their name at graduation) is narrow and obvious. The student-facing page should state the purpose, the retention period, and how to request deletion before they record.
+**Lawful basis.** Consent is the natural basis: students choose to record themselves, and the purpose (helping the reader pronounce their name at graduation) is narrow and obvious. The student-facing page should state the purpose, the retention period, and how to request deletion before they record. Note that pre-loading a roster by spreadsheet import processes identifiable data (names, student IDs, programmes) before any student has acted; whether that is covered by the same basis, or needs its own, is a question for the institution's data protection officer.
 
-**Retention.** Recordings should be deleted shortly after the ceremony — a window of two to four weeks is typical, to allow for rescheduled ceremonies or post-event review. The application includes a `DELETE /api/recordings/:id` endpoint for individual deletion; a scheduled cleanup script is straightforward to add (see "Future work" below).
+**Retention.** Recordings should be deleted shortly after the ceremony — a window of two to four weeks is typical, to allow for rescheduled ceremonies or post-event review. The admin page can delete records individually or in bulk (`DELETE /api/students/:id` and `POST /api/students/bulk-delete`); a scheduled cleanup script is straightforward to add (see "Future work" below).
 
-**Access control.** As shipped, both the student page and the reader page are open to anyone with the URL. Before deployment you should at minimum:
+**Access control.** The admin page (`/admin.html`) and its data-modifying API endpoints are protected by HTTP Basic authentication. The shipped credentials are a placeholder (`admin` / `admin`, overridable via the `ADMIN_USER` and `ADMIN_PASS` environment variables) and **must be changed before any real deployment.**
+
+The student page and the reader page are open to anyone with the URL. Before deployment you should at minimum:
 
 1. Restrict the reader page to the person reading at the ceremony, e.g. via HTTP basic auth in nginx, or an institutional SSO integration.
 2. Decide on a student authentication model. Options include:
@@ -149,7 +159,7 @@ This application processes voice recordings of identifiable individuals, which c
    - Per-student tokens emailed individually (a reasonable middle ground for a one-off event).
    - Full SSO integration (the most robust option, but requires coordination with central IT).
 
-The reference implementation does not include authentication in order to keep the surface area small and the code easy to audit. Adding it is straightforward; see "Future work".
+The HTTP Basic protection on the admin page is deliberately minimal, to keep the surface area small and the code easy to audit; a stronger scheme can be added — see "Future work".
 
 **Storage location.** All data stays on the server you deploy to. No third-party services, no analytics, no CDN. If your institution requires data to remain within a particular jurisdiction, hosting on an appropriate VM is enough to satisfy that.
 
@@ -159,8 +169,7 @@ The reference implementation does not include authentication in order to keep th
 
 The reference implementation is intentionally minimal. Likely useful additions:
 
-- **Authentication.** Per-student tokens (`?t=<secret>`) for the recording page; basic auth or SSO for the reader page.
-- **Admin interface.** A simple page listing all recordings with delete buttons, for handling deletion requests.
+- **Stronger authentication.** The admin page uses placeholder HTTP Basic credentials; a real deployment needs proper admin credentials, and ideally per-student tokens (`?t=<secret>`) for the recording page and basic auth or SSO for the reader page.
 - **Scheduled cleanup.** A cron job (or `node-cron` task) that deletes recordings older than the configured retention period.
 - **CSV export.** For the reader to print a backup list with phonetic spellings.
 - **IPA helper.** A small clickable IPA palette to make phonetic entry easier for students who want to provide one.
