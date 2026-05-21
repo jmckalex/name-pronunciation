@@ -17,7 +17,7 @@ Each student gets a personal page — reached through a private link — to reco
 
 ## How it works
 
-**For students.** Each student has a personal page, reached through a unique secret link (`/s/<token>`) the institution sends them. The page is pre-filled with their name from the roster; they can correct it, record their name via the browser's microphone (the standard MediaRecorder API — no plugins, works on phones and laptops), upload a photo, and write a short "About you" introduction in a simple rich-text editor. Everything can be revisited and changed at the same link until the ceremony. A student may also copy a separate **read-only** link to their page — to paste into an email or an email signature — so others can hear how their name is said.
+**For students.** Each student has a personal page, reached through a unique secret link (`/s/<token>`) the institution sends them. The page is pre-filled with their name from the roster; they can correct it, record their name via the browser's microphone (the standard MediaRecorder API — no plugins, works on phones and laptops), upload a photo, and write a short "About you" introduction in a simple rich-text editor. Everything can be revisited and changed at the same link until the ceremony. A student may also copy a separate **read-only** link to their page — to paste into an email or an email signature — so others can hear how their name is said. Posted somewhere that shows link previews, it unfurls into a tidy card (via server-rendered Open Graph tags).
 
 **For the reader.** A separate page lists every student grouped alphabetically by surname — each with their photo (or initials), name, phonetic spelling, and an inline audio player — behind a live search filter.
 
