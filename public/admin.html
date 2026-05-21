@@ -7,6 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/vendor/quill/quill.snow.css">
   <style>
     :root {
       --ink: #1a1814;
@@ -424,6 +425,74 @@
     }
     .btn-delete:hover { background: var(--hover); border-color: var(--accent); }
 
+    /* --- Export links --- */
+    .exportbar { margin-bottom: 1.6em; }
+    .btn-export {
+      display: inline-block;
+      font-family: var(--sans);
+      font-size: 0.78em;
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      padding: 0.5em 1em;
+      border: 1px solid var(--rule);
+      border-radius: 2px;
+      background: var(--paper-warm);
+      color: var(--ink-soft);
+      text-decoration: none;
+    }
+    .btn-export:hover { background: var(--hover); color: var(--ink); }
+
+    /* --- Panel avatar --- */
+    .panel-avatar {
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      border: 1px solid var(--rule);
+      background-color: var(--paper-warm);
+      background-size: cover;
+      background-position: center;
+      flex-shrink: 0;
+    }
+    .panel-avatar.placeholder {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--sans);
+      font-size: 0.56em;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--ink-faint);
+      text-align: center;
+    }
+
+    /* --- Personal-link field --- */
+    .d-link-row { display: flex; gap: 0.5em; }
+    .d-link-row .d-input {
+      flex: 1;
+      min-width: 0;
+      font-family: var(--sans);
+      font-size: 0.8em;
+    }
+    .btn-copy {
+      background: var(--paper-warm);
+      color: var(--ink-soft);
+      border: 1px solid var(--rule);
+      white-space: nowrap;
+    }
+    .btn-copy:hover { background: var(--hover); color: var(--ink); }
+
+    /* --- About editor inside the panel --- */
+    #d-about-editor { background: var(--paper-warm); }
+    .panel .ql-toolbar.ql-snow,
+    .panel .ql-container.ql-snow { border-color: var(--rule); }
+    .panel .ql-container.ql-snow { font-family: var(--serif); font-size: 0.95em; }
+    .panel .ql-editor { min-height: 6em; }
+    .panel .ql-editor.ql-blank::before {
+      font-style: italic;
+      color: var(--ink-faint);
+      font-family: var(--serif);
+    }
+
     @media (max-width: 640px) {
       html, body { font-size: 17px; }
       .container { padding: 2em 1.2em 3em; }
@@ -450,6 +519,10 @@
         <button type="button" class="btn-import" id="import-btn">Upload</button>
       </div>
       <div class="import-result" id="import-result" aria-live="polite"></div>
+    </div>
+
+    <div class="exportbar">
+      <a class="btn-export" href="/api/students/links.csv">⤓ Export personal links (CSV)</a>
     </div>
 
     <input type="text" class="search" id="search" placeholder="Search by name, student ID, programme, or department…">
@@ -485,6 +558,7 @@
   <div class="overlay" id="overlay"></div>
   <aside class="panel" id="panel" aria-label="Student detail">
     <div class="panel-head">
+      <div class="panel-avatar placeholder" id="panel-avatar">No photo</div>
       <div class="panel-titles">
         <h2 id="d-title">Student</h2>
         <div class="panel-meta" id="panel-meta"></div>
@@ -500,6 +574,7 @@
     </div>
   </aside>
 
+  <script src="/vendor/quill/quill.js"></script>
   <script>
     // --- Virtualized table ---------------------------------------------------
     // Only the rows near the viewport are kept in the DOM. A full-height sizer
@@ -643,14 +718,14 @@
     });
 
     // --- Detail slide-over --------------------------------------------------
+    // Plain-text fields. `about` is handled separately via a Quill editor.
     const DETAIL_FIELDS = [
       { key: 'given_name', label: 'Given name' },
       { key: 'surname',    label: 'Surname' },
       { key: 'phonetic',   label: 'Phonetic spelling' },
       { key: 'email',      label: 'Email' },
       { key: 'programme',  label: 'Programme' },
-      { key: 'department', label: 'Department' },
-      { key: 'about',      label: 'About', textarea: true }
+      { key: 'department', label: 'Department' }
     ];
 
     const overlay = document.getElementById('overlay');
@@ -660,6 +735,8 @@
     const dSave = document.getElementById('d-save');
     const dDelete = document.getElementById('d-delete');
     let panelStudent = null;   // the detail record currently open
+    let panelQuill = null;     // the bio editor for the open student
+    let aboutDirty = false;    // true once the admin edits the bio
 
     async function openPanel(id) {
       panel.classList.add('open');
@@ -669,6 +746,12 @@
       dFields.innerHTML = '<div class="panel-loading">Loading…</div>';
       document.getElementById('d-title').textContent = 'Student';
       document.getElementById('panel-meta').textContent = '';
+      panelQuill = null;
+      aboutDirty = false;
+      const avatar = document.getElementById('panel-avatar');
+      avatar.style.backgroundImage = '';
+      avatar.classList.add('placeholder');
+      avatar.textContent = 'No photo';
       try {
         const res = await fetch(`/api/students/${id}`);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -683,6 +766,7 @@
 
     function renderPanel() {
       const s = panelStudent;
+      aboutDirty = false;
       document.getElementById('d-title').textContent = `${s.given_name} ${s.surname}`;
       let meta = `Student ID ${s.id}`;
       if (s.created_at) {
@@ -691,29 +775,96 @@
       }
       document.getElementById('panel-meta').textContent = meta;
 
+      // Avatar in the panel header.
+      const avatar = document.getElementById('panel-avatar');
+      if (s.photo) {
+        avatar.style.backgroundImage = `url("/photos/${encodeURIComponent(s.photo)}")`;
+        avatar.classList.remove('placeholder');
+        avatar.textContent = '';
+      } else {
+        avatar.style.backgroundImage = '';
+        avatar.classList.add('placeholder');
+        avatar.textContent = 'No photo';
+      }
+
+      // The student's personal link, for the admin to copy.
+      const link = s.token ? `${location.origin}/s/${encodeURIComponent(s.token)}` : '';
+      const linkField = `
+        <div class="d-field">
+          <label>Personal link</label>
+          <div class="d-link-row">
+            <input type="text" class="d-input" id="d-link" readonly value="${escapeHtml(link)}">
+            <button type="button" class="btn-copy" id="d-copy">Copy</button>
+          </div>
+        </div>`;
+
       const fields = DETAIL_FIELDS.map(f => {
         const v = s[f.key] || '';
-        const control = f.textarea
-          ? `<textarea class="d-input" data-key="${f.key}" rows="4">${escapeHtml(v)}</textarea>`
-          : `<input type="text" class="d-input" data-key="${f.key}" value="${escapeHtml(v)}">`;
-        return `<div class="d-field"><label>${f.label}</label>${control}</div>`;
+        return `<div class="d-field"><label>${f.label}</label>` +
+               `<input type="text" class="d-input" data-key="${f.key}" value="${escapeHtml(v)}"></div>`;
       }).join('');
+
       const recording = s.recording_filename
         ? `<audio controls preload="metadata" src="/recordings/${encodeURIComponent(s.recording_filename)}"></audio>`
         : '<span class="no-recording">No recording on file.</span>';
-      dFields.innerHTML = fields +
+
+      dFields.innerHTML = linkField + fields +
+        '<div class="d-field"><label>About</label><div id="d-about-editor"></div></div>' +
         `<div class="d-field"><label>Recording</label>${recording}</div>`;
+
+      // Rich-text editor for the bio. Its toolbar matches the formats the
+      // server's sanitiser keeps.
+      panelQuill = new Quill('#d-about-editor', {
+        theme: 'snow',
+        placeholder: 'No bio.',
+        modules: {
+          toolbar: [
+            ['bold', 'italic', 'underline', 'strike'],
+            [{ list: 'ordered' }, { list: 'bullet' }],
+            ['blockquote', 'link'],
+            ['clean']
+          ]
+        }
+      });
+      // The stored bio was sanitised server-side, so it is safe to load.
+      if (s.about) panelQuill.clipboard.dangerouslyPasteHTML(s.about);
+      panelQuill.on('text-change', (delta, oldDelta, source) => {
+        if (source === 'user') {
+          aboutDirty = true;
+          dSave.disabled = !panelDirty();
+        }
+      });
+
+      // Copy the personal link to the clipboard.
+      const copyBtn = document.getElementById('d-copy');
+      copyBtn.addEventListener('click', async () => {
+        const input = document.getElementById('d-link');
+        try {
+          await navigator.clipboard.writeText(input.value);
+          copyBtn.textContent = 'Copied';
+          setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1500);
+        } catch (err) {
+          input.select();   // clipboard blocked — let the admin copy manually
+        }
+      });
+
       dSave.disabled = true;
     }
 
     function readPanel() {
       const out = {};
-      dFields.querySelectorAll('.d-input').forEach(el => { out[el.dataset.key] = el.value.trim(); });
+      dFields.querySelectorAll('.d-input').forEach(el => {
+        if (el.dataset.key) out[el.dataset.key] = el.value.trim();
+      });
+      out.about = (panelQuill && panelQuill.getText().trim().length > 0)
+        ? panelQuill.getSemanticHTML()
+        : '';
       return out;
     }
 
     function panelDirty() {
       if (!panelStudent) return false;
+      if (aboutDirty) return true;
       const cur = readPanel();
       return DETAIL_FIELDS.some(f => cur[f.key] !== (panelStudent[f.key] || ''));
     }
@@ -752,6 +903,7 @@
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         Object.assign(panelStudent, f);
+        aboutDirty = false;
         const summary = allStudents.find(s => s.id === panelStudent.id);
         if (summary) {
           summary.given_name = f.given_name;
@@ -771,7 +923,7 @@
     dDelete.addEventListener('click', async () => {
       if (!panelStudent) return;
       const s = panelStudent;
-      if (!confirm(`Delete the record for ${s.given_name} ${s.surname}? This also removes any recording, and cannot be undone.`)) return;
+      if (!confirm(`Delete the record for ${s.given_name} ${s.surname}? This also removes any recording and photo, and cannot be undone.`)) return;
       try {
         const res = await fetch(`/api/students/${s.id}`, { method: 'DELETE' });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -840,7 +992,7 @@
     bulkDelete.addEventListener('click', async () => {
       const ids = [...selected];
       if (ids.length === 0) return;
-      if (!confirm(`Delete ${ids.length.toLocaleString()} selected student${ids.length === 1 ? '' : 's'}? This also removes their recordings, and cannot be undone.`)) return;
+      if (!confirm(`Delete ${ids.length.toLocaleString()} selected student${ids.length === 1 ? '' : 's'}? This also removes their recordings and photos, and cannot be undone.`)) return;
       bulkDelete.disabled = true;
       try {
         const res = await fetch('/api/students/bulk-delete', {
