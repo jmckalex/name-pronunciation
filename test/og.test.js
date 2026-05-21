@@ -20,20 +20,22 @@ test('studentCardMeta puts the phonetic spelling in the description', () => {
   assert.ok(meta.includes('Phonetic: / ah-BEH-beh /'));
 });
 
-test('studentCardMeta gives a large-image card when the student has a photo', () => {
+test('studentCardMeta uses the student photo as the image when there is one', () => {
   const meta = studentCardMeta(
     { given_name: 'David', surname: 'Abebe', phonetic: '', photo: 'pic.jpg' }, PAGE, BASE);
   assert.ok(meta.includes('<meta property="og:image" content="https://x.ac.uk/photos/pic.jpg">'));
   assert.ok(meta.includes('og:image:alt'));
   assert.ok(meta.includes('content="summary_large_image"'));
   assert.ok(meta.includes('<meta name="twitter:image" content="https://x.ac.uk/photos/pic.jpg">'));
+  assert.ok(!meta.includes('og-card.png'));
 });
 
-test('studentCardMeta gives a text-only card when there is no photo', () => {
+test('studentCardMeta falls back to the branded card image when there is no photo', () => {
   const meta = studentCardMeta(
     { given_name: 'David', surname: 'Abebe', phonetic: '', photo: null }, PAGE, BASE);
-  assert.ok(meta.includes('content="summary"'));
-  assert.ok(!meta.includes('og:image'));
+  assert.ok(meta.includes('<meta property="og:image" content="https://x.ac.uk/og-card.png">'));
+  assert.ok(meta.includes('content="summary_large_image"'));
+  assert.ok(meta.includes('<meta property="og:image:width" content="1200">'));
 });
 
 test('studentCardMeta does not double a trailing slash on the base URL', () => {
@@ -43,10 +45,10 @@ test('studentCardMeta does not double a trailing slash on the base URL', () => {
   assert.ok(!meta.includes('x.ac.uk//photos'));
 });
 
-test('studentCardMeta returns a generic card for an unrecognised link', () => {
+test('studentCardMeta returns a generic card, with the fallback image, for an unrecognised link', () => {
   const meta = studentCardMeta(null, PAGE, BASE);
   assert.ok(meta.includes('<meta property="og:title" content="Name Pronunciation">'));
-  assert.ok(!meta.includes('og:image'));
+  assert.ok(meta.includes('<meta property="og:image" content="https://x.ac.uk/og-card.png">'));
 });
 
 test('studentCardMeta escapes student-supplied text in attribute values', () => {
