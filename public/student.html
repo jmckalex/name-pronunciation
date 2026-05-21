@@ -26,6 +26,10 @@
 
     * { box-sizing: border-box; }
 
+    /* Ensure the `hidden` attribute always wins — author `display` rules
+       (e.g. .avatar.placeholder below) would otherwise override it. */
+    [hidden] { display: none !important; }
+
     html, body {
       margin: 0;
       padding: 0;
