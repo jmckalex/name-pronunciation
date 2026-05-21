@@ -168,7 +168,7 @@
 
     .thead, .tr {
       display: grid;
-      grid-template-columns: 7.5em minmax(0, 1.3fr) minmax(0, 1.2fr) minmax(0, 1.7fr) minmax(0, 1.5fr) 3.5em;
+      grid-template-columns: 2.6em 7.5em minmax(0, 1.3fr) minmax(0, 1.2fr) minmax(0, 1.7fr) minmax(0, 1.5fr) 3.5em;
       align-items: center;
     }
 
@@ -243,6 +243,52 @@
       color: var(--ink-faint);
       text-align: center;
     }
+
+    /* --- Selection & bulk actions --- */
+    input[type="checkbox"] {
+      width: 15px;
+      height: 15px;
+      accent-color: var(--accent);
+      cursor: pointer;
+      margin: 0;
+    }
+    .th-check, .tcheck {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+    }
+
+    .bulkbar {
+      display: flex;
+      align-items: center;
+      gap: 0.7em;
+      padding: 0.6em 0.9em;
+      margin-bottom: 0.8em;
+      background: var(--ink);
+      color: var(--paper);
+      border-radius: 3px;
+    }
+    .bulkbar[hidden] { display: none; }
+    .bulkbar-count {
+      font-family: var(--sans);
+      font-size: 0.82em;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+    }
+    .btn-bulk-delete {
+      background: var(--accent);
+      color: var(--paper);
+      border: 1px solid var(--accent);
+    }
+    .btn-bulk-delete:hover:not(:disabled) { background: var(--accent-soft); }
+    .btn-bulk-delete:disabled { opacity: 0.5; cursor: default; }
+    .btn-bulk-clear {
+      background: transparent;
+      color: var(--paper);
+      border: 1px solid rgba(250, 248, 243, 0.4);
+    }
+    .btn-bulk-clear:hover { background: rgba(250, 248, 243, 0.12); }
 
     /* --- Detail slide-over --- */
     .overlay {
@@ -383,7 +429,7 @@
       .container { padding: 2em 1.2em 3em; }
       h1 { font-size: 1.9em; }
       .thead, .tr {
-        grid-template-columns: 6em minmax(0, 1.4fr) minmax(0, 1.2fr) 3em;
+        grid-template-columns: 2.4em 6em minmax(0, 1.4fr) minmax(0, 1.2fr) 3em;
       }
       .th-programme, .td-programme,
       .th-department, .td-department { display: none; }
@@ -409,8 +455,16 @@
     <input type="text" class="search" id="search" placeholder="Search by name, student ID, programme, or department…">
     <div class="count" id="count">Loading…</div>
 
+    <div class="bulkbar" id="bulkbar" hidden>
+      <span class="bulkbar-count" id="bulk-count"></span>
+      <span class="spacer"></span>
+      <button type="button" class="btn-bulk-clear" id="bulk-clear">Clear selection</button>
+      <button type="button" class="btn-bulk-delete" id="bulk-delete">Delete selected</button>
+    </div>
+
     <div class="tscroll" id="tscroll">
       <div class="thead">
+        <div class="th th-check"><input type="checkbox" id="select-all" aria-label="Select all matching"></div>
         <div class="th th-id" data-sort="id">Student ID</div>
         <div class="th th-surname" data-sort="surname">Surname</div>
         <div class="th th-given" data-sort="given_name">Given name</div>
@@ -490,6 +544,7 @@
       updateCount();
       tsizer.style.height = (filtered.length * ROW_HEIGHT) + 'px';
       renderViewport();
+      refreshSelectionUI();
     }
 
     function rowMatches(s, q) {
@@ -532,6 +587,7 @@
         : '<div class="td td-rec none">—</div>';
       return `
         <div class="tr" data-id="${s.id}">
+          <div class="td tcheck"><input type="checkbox" class="rowcheck" aria-label="Select row"${selected.has(s.id) ? ' checked' : ''}></div>
           <div class="td td-id">${escapeHtml(String(s.id))}</div>
           <div class="td td-surname">${escapeHtml(s.surname)}</div>
           <div class="td td-given">${escapeHtml(s.given_name)}</div>
@@ -734,8 +790,76 @@
     });
 
     trows.addEventListener('click', e => {
+      if (e.target.closest('.tcheck')) return;   // checkbox clicks select, not open
       const tr = e.target.closest('.tr');
       if (tr) openPanel(Number(tr.dataset.id));
+    });
+
+    // --- Selection & bulk delete --------------------------------------------
+    const selected = new Set();   // selected student IDs; survives scroll & search
+    const selectAll = document.getElementById('select-all');
+    const bulkbar = document.getElementById('bulkbar');
+    const bulkCount = document.getElementById('bulk-count');
+    const bulkDelete = document.getElementById('bulk-delete');
+    const bulkClear = document.getElementById('bulk-clear');
+
+    /** Sync the bulk bar and the header checkbox with the current selection. */
+    function refreshSelectionUI() {
+      bulkbar.hidden = selected.size === 0;
+      bulkCount.textContent = `${selected.size.toLocaleString()} selected`;
+      let inFilter = 0;
+      for (const s of filtered) if (selected.has(s.id)) inFilter++;
+      selectAll.checked = filtered.length > 0 && inFilter === filtered.length;
+      selectAll.indeterminate = inFilter > 0 && inFilter < filtered.length;
+    }
+
+    // A row checkbox was toggled.
+    trows.addEventListener('change', e => {
+      if (!e.target.classList.contains('rowcheck')) return;
+      const id = Number(e.target.closest('.tr').dataset.id);
+      if (e.target.checked) selected.add(id); else selected.delete(id);
+      refreshSelectionUI();
+    });
+
+    // Header checkbox: select, or clear, every row matching the current filter.
+    selectAll.addEventListener('change', () => {
+      for (const s of filtered) {
+        if (selectAll.checked) selected.add(s.id);
+        else selected.delete(s.id);
+      }
+      renderViewport();
+      refreshSelectionUI();
+    });
+
+    bulkClear.addEventListener('click', () => {
+      selected.clear();
+      renderViewport();
+      refreshSelectionUI();
+    });
+
+    bulkDelete.addEventListener('click', async () => {
+      const ids = [...selected];
+      if (ids.length === 0) return;
+      if (!confirm(`Delete ${ids.length.toLocaleString()} selected student${ids.length === 1 ? '' : 's'}? This also removes their recordings, and cannot be undone.`)) return;
+      bulkDelete.disabled = true;
+      try {
+        const res = await fetch('/api/students/bulk-delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        const removed = new Set(ids);
+        allStudents = allStudents.filter(s => !removed.has(s.id));
+        selected.clear();
+        if (panelStudent && removed.has(panelStudent.id)) closePanel();
+        applyFilterAndSort();
+      } catch (err) {
+        alert('Bulk delete failed — try reloading the page.');
+      } finally {
+        bulkDelete.disabled = false;
+      }
     });
 
     // --- Roster import -------------------------------------------------------

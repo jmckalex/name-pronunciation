@@ -187,6 +187,44 @@ app.delete('/api/students/:id', requireAdmin, (req, res) => {
   res.json({ success: true });
 });
 
+// Delete several students at once (admin only). Recording files are removed
+// after the database rows are committed, so a file-system error cannot leave
+// the database half-changed.
+app.post('/api/students/bulk-delete', requireAdmin, (req, res) => {
+  const ids = req.body && req.body.ids;
+  if (!Array.isArray(ids) || ids.length === 0) {
+    return res.status(400).json({ error: 'No student IDs provided' });
+  }
+  const cleanIds = [...new Set(
+    ids.map(id => parseInt(id, 10)).filter(id => Number.isInteger(id))
+  )];
+  if (cleanIds.length === 0) {
+    return res.status(400).json({ error: 'No valid student IDs provided' });
+  }
+  const selectFile = db.prepare('SELECT recording_filename FROM students WHERE id = ?');
+  const deleteRow = db.prepare('DELETE FROM students WHERE id = ?');
+  const files = [];
+  const removeAll = db.transaction(list => {
+    let deleted = 0;
+    for (const id of list) {
+      const row = selectFile.get(id);
+      if (!row) continue;
+      if (row.recording_filename) files.push(row.recording_filename);
+      deleteRow.run(id);
+      deleted++;
+    }
+    return deleted;
+  });
+  const deleted = removeAll(cleanIds);
+  for (const name of files) {
+    const filepath = path.join(RECORDINGS_DIR, name);
+    if (fs.existsSync(filepath)) {
+      try { fs.unlinkSync(filepath); } catch (err) { /* row already gone; leave orphan */ }
+    }
+  }
+  res.json({ success: true, deleted });
+});
+
 // --- Roster import from spreadsheet -----------------------------------------
 // Accepts an .xlsx or .csv upload, matches columns to known fields by header
 // name, and upserts students keyed by student ID. The uploaded file is parsed
