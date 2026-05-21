@@ -9,6 +9,10 @@ node_modules/
 recordings/*
 !recordings/.gitkeep
 
+# Student photos (user-uploaded images — never commit these)
+photos/*
+!photos/.gitkeep
+
 # Logs
 *.log
 npm-debug.log*
