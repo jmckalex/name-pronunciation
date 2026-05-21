@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pronunciation Guide — Course</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --ink: #1a1814;
+      --ink-soft: #4a463e;
+      --ink-faint: #8a857a;
+      --paper: #faf8f3;
+      --paper-warm: #f3eee2;
+      --rule: #d9d2c1;
+      --accent: #8a3324;
+      --accent-soft: #b8553e;
+      --hover: #efe9d8;
+      --serif: "Crimson Pro", Georgia, "Times New Roman", serif;
+      --sans: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: var(--serif);
+      font-size: 19px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .container {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 3em 1.5em 4em;
+    }
+
+    .eyebrow {
+      font-family: var(--sans);
+      font-size: 0.7em;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--ink-faint);
+      margin-bottom: 1em;
+    }
+
+    h1 {
+      font-family: var(--serif);
+      font-weight: 500;
+      font-size: 2.4em;
+      line-height: 1.1;
+      margin: 0 0 0.4em 0;
+      letter-spacing: -0.01em;
+    }
+    h1 em { font-style: italic; color: var(--accent); }
+
+    .lede {
+      font-size: 1.05em;
+      color: var(--ink-soft);
+      margin-bottom: 1.6em;
+      font-style: italic;
+    }
+
+    .toolbar {
+      display: flex;
+      align-items: baseline;
+      gap: 1em;
+      margin-bottom: 1.6em;
+      flex-wrap: wrap;
+    }
+    .count {
+      font-family: var(--sans);
+      font-size: 0.78em;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-faint);
+      flex: 1;
+      min-width: 8em;
+    }
+    .disclose-btn {
+      font-family: var(--sans);
+      font-size: 0.78em;
+      font-weight: 500;
+      letter-spacing: 0.03em;
+      padding: 0.4em 0.85em;
+      border: 1px solid var(--rule);
+      border-radius: 2px;
+      background: var(--paper-warm);
+      color: var(--ink-soft);
+      cursor: pointer;
+    }
+    .disclose-btn:hover { background: var(--hover); color: var(--ink); }
+
+    /* --- Group disclosures --- */
+    .group {
+      border: 1px solid var(--rule);
+      border-radius: 3px;
+      margin-bottom: 0.7em;
+      background: var(--paper-warm);
+    }
+    .group > summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 0.75em 1em;
+      display: flex;
+      align-items: baseline;
+      gap: 0.7em;
+      font-family: var(--sans);
+      user-select: none;
+    }
+    .group > summary::-webkit-details-marker { display: none; }
+    .group > summary::before {
+      content: '\25B8';
+      color: var(--accent);
+      font-size: 0.9em;
+      flex-shrink: 0;
+    }
+    .group[open] > summary::before { content: '\25BE'; }
+    .group > summary:hover { background: var(--hover); }
+    .g-label {
+      font-weight: 600;
+      font-size: 0.95em;
+      color: var(--ink);
+      flex-shrink: 0;
+    }
+    .g-title {
+      flex: 1;
+      min-width: 0;
+      color: var(--ink-soft);
+      font-style: italic;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .g-count {
+      font-size: 0.82em;
+      color: var(--ink-faint);
+      flex-shrink: 0;
+    }
+    .group-body {
+      padding: 0.2em 1em 0.4em;
+      border-top: 1px solid var(--rule);
+      background: var(--paper);
+    }
+
+    .entry {
+      display: flex;
+      align-items: flex-start;
+      gap: 1.2em;
+      padding: 1em 0;
+      border-bottom: 1px solid rgba(217, 210, 193, 0.5);
+    }
+    .entry:last-child { border-bottom: none; }
+
+    .r-avatar {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      border: 1px solid var(--rule);
+      background-color: var(--paper-warm);
+      background-size: cover;
+      background-position: center;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--sans);
+      font-size: 0.82em;
+      font-weight: 500;
+      color: var(--ink-faint);
+      letter-spacing: 0.02em;
+    }
+
+    .name { flex: 1; min-width: 0; }
+    .surname { font-weight: 600; font-size: 1.1em; color: var(--ink); }
+    .given { color: var(--ink-soft); font-style: italic; }
+    .phonetic {
+      font-family: var(--sans);
+      font-size: 0.82em;
+      color: var(--ink-faint);
+      margin-top: 0.3em;
+      letter-spacing: 0.02em;
+    }
+    .phonetic::before { content: '/'; margin-right: 0.2em; }
+    .phonetic::after { content: '/'; margin-left: 0.2em; }
+
+    /* The bio is sanitised HTML stored server-side (see lib/sanitize.js). */
+    .bio {
+      margin-top: 0.55em;
+      font-size: 0.92em;
+      color: var(--ink-soft);
+    }
+    .bio > :first-child { margin-top: 0; }
+    .bio > :last-child { margin-bottom: 0; }
+    .bio p { margin: 0 0 0.45em; }
+    .bio ul, .bio ol { margin: 0.3em 0; padding-left: 1.4em; }
+    .bio a { color: var(--accent); }
+    .bio blockquote {
+      margin: 0.5em 0;
+      padding-left: 0.8em;
+      border-left: 2px solid var(--rule);
+      font-style: italic;
+    }
+
+    audio {
+      flex-shrink: 0;
+      height: 36px;
+      filter: sepia(8%) saturate(0.9);
+    }
+    .no-recording {
+      flex-shrink: 0;
+      font-family: var(--sans);
+      font-size: 0.78em;
+      font-style: italic;
+      color: var(--ink-faint);
+    }
+
+    .group-empty {
+      padding: 1em 0;
+      font-style: italic;
+      color: var(--ink-faint);
+    }
+
+    .empty {
+      text-align: center;
+      color: var(--ink-faint);
+      padding: 3em 1em;
+      font-style: italic;
+      font-size: 1.05em;
+    }
+    .empty.error { color: var(--accent); }
+
+    footer {
+      margin-top: 4em;
+      padding-top: 1.5em;
+      border-top: 1px solid var(--rule);
+      font-family: var(--sans);
+      font-size: 0.78em;
+      color: var(--ink-faint);
+      text-align: center;
+    }
+
+    @media (max-width: 600px) {
+      html, body { font-size: 17px; }
+      .container { padding: 2em 1.2em 3em; }
+      h1 { font-size: 1.9em; }
+      .entry { flex-direction: column; align-items: flex-start; gap: 0.5em; }
+      audio { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="eyebrow">Reader’s View</div>
+    <h1 id="heading">Pronunciation <em>Guide</em></h1>
+    <p class="lede" id="lede">Listen through the recordings in advance.</p>
+
+    <div class="toolbar" id="toolbar" hidden>
+      <span class="count" id="count"></span>
+      <button type="button" class="disclose-btn" id="expand-all">Expand all</button>
+      <button type="button" class="disclose-btn" id="collapse-all">Collapse all</button>
+    </div>
+
+    <div id="list"></div>
+
+    <footer>
+      Recordings will be retained only until shortly after the ceremony.
+    </footer>
+  </div>
+
+  <script>
+    /** The course code from the URL: /c/<code>. */
+    function courseCodeFromUrl() {
+      const parts = location.pathname.split('/').filter(Boolean);
+      return parts.length ? decodeURIComponent(parts[parts.length - 1]) : '';
+    }
+
+    /** Human-readable label for a group, e.g. "Class 1" or "Lecture". */
+    function groupLabel(g) {
+      const kind = g.type.charAt(0).toUpperCase() + g.type.slice(1);
+      return g.number == null ? kind : `${kind} ${g.number}`;
+    }
+
+    async function load() {
+      const code = courseCodeFromUrl();
+      let course;
+      try {
+        const res = await fetch(`/api/courses/${encodeURIComponent(code)}`);
+        if (res.status === 404) {
+          showError('This course link was not recognised. Please check the address.');
+          return;
+        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        course = await res.json();
+      } catch (err) {
+        showError('Could not load this course. Try reloading the page.');
+        return;
+      }
+      render(course);
+    }
+
+    function showError(message) {
+      document.getElementById('toolbar').hidden = true;
+      document.getElementById('list').innerHTML =
+        `<div class="empty error">${escapeHtml(message)}</div>`;
+    }
+
+    function render(course) {
+      document.title = `${course.courseCode} — Pronunciation Guide`;
+      document.getElementById('heading').innerHTML =
+        `${escapeHtml(course.courseCode)} <em>Course</em>`;
+      document.getElementById('lede').textContent = course.title
+        ? `${course.title} — every teaching group for this course.`
+        : 'Every teaching group for this course. Open a group to listen through its students.';
+
+      // A student may belong to several groups; count each person once.
+      const everyone = new Set();
+      for (const g of course.groups) for (const s of g.students) everyone.add(s.id);
+      const gCount = course.groups.length;
+      const sCount = everyone.size;
+      document.getElementById('count').textContent =
+        `${gCount} group${gCount === 1 ? '' : 's'} · ` +
+        `${sCount} student${sCount === 1 ? '' : 's'}`;
+      document.getElementById('toolbar').hidden = false;
+
+      document.getElementById('list').innerHTML = course.groups.map(groupHtml).join('');
+    }
+
+    function groupHtml(g) {
+      const count = `${g.students.length} student${g.students.length === 1 ? '' : 's'}`;
+      const body = g.students.length
+        ? g.students.map(entryHtml).join('')
+        : '<div class="group-empty">No students in this group.</div>';
+      return `
+        <details class="group">
+          <summary>
+            <span class="g-label">${escapeHtml(groupLabel(g))}</span>
+            <span class="g-title">${escapeHtml(g.title || '')}</span>
+            <span class="g-count">${escapeHtml(count)}</span>
+          </summary>
+          <div class="group-body">${body}</div>
+        </details>`;
+    }
+
+    function entryHtml(s) {
+      const initials = ((s.given_name[0] || '') + (s.surname[0] || '')).toUpperCase();
+      const avatar = s.photo
+        ? `<div class="r-avatar" style="background-image:url('/photos/${encodeURIComponent(s.photo)}')"></div>`
+        : `<div class="r-avatar">${escapeHtml(initials)}</div>`;
+      const audio = s.recording_filename
+        ? `<audio controls preload="metadata" src="/recordings/${encodeURIComponent(s.recording_filename)}"></audio>`
+        : '<span class="no-recording">no recording yet</span>';
+      return `
+        <div class="entry">
+          ${avatar}
+          <div class="name">
+            <span class="surname">${escapeHtml(s.surname)}</span>,
+            <span class="given">${escapeHtml(s.given_name)}</span>
+            ${s.phonetic ? `<div class="phonetic">${escapeHtml(s.phonetic)}</div>` : ''}
+            ${s.about ? `<div class="bio">${s.about}</div>` : ''}
+          </div>
+          ${audio}
+        </div>`;
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    function setAllOpen(open) {
+      document.querySelectorAll('details.group').forEach(d => { d.open = open; });
+    }
+    document.getElementById('expand-all').addEventListener('click', () => setAllOpen(true));
+    document.getElementById('collapse-all').addEventListener('click', () => setAllOpen(false));
+
+    load();
+  </script>
+</body>
+</html>

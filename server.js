@@ -228,6 +228,12 @@ app.get('/g/:code', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'group.html'));
 });
 
+// A course page: every group under one course code, on one page. The page
+// fetches its data from /api/courses/:code.
+app.get('/c/:code', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'course.html'));
+});
+
 app.use(express.static('public'));
 app.use('/recordings', express.static(RECORDINGS_DIR));
 app.use('/photos', express.static(PHOTOS_DIR));
@@ -818,6 +824,42 @@ app.get('/api/groups/:code', (req, res) => {
   res.json({
     code: group.code, type: group.type, courseCode: group.course_code,
     number: group.number, title: group.title, students
+  });
+});
+
+// Every group under one course code, with each group's students, for the
+// public /c/<code> course page. Groups are ordered lecture, then classes, then
+// seminars, each by number. The course title is taken from the first group
+// that has one (the lecture, where present).
+app.get('/api/courses/:code', (req, res) => {
+  const courseCode = String(req.params.code).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const groups = db.prepare(`
+    SELECT id, code, type, number, title
+      FROM groups
+     WHERE course_code = ? COLLATE NOCASE
+     ORDER BY CASE type WHEN 'lecture' THEN 0 WHEN 'class' THEN 1
+                        WHEN 'seminar' THEN 2 ELSE 3 END,
+              number
+  `).all(courseCode);
+  if (groups.length === 0) {
+    return res.status(404).json({ error: 'This course link was not recognised.' });
+  }
+  const membersOf = db.prepare(`
+    SELECT s.id, s.given_name, s.surname, s.phonetic, s.about, s.photo,
+           s.recording_filename
+      FROM group_members gm
+      JOIN students s ON s.id = gm.student_id
+     WHERE gm.group_id = ?
+     ORDER BY s.surname COLLATE NOCASE, s.given_name COLLATE NOCASE
+  `);
+  const titled = groups.find(g => g.title);
+  res.json({
+    courseCode,
+    title: titled ? titled.title : null,
+    groups: groups.map(g => ({
+      code: g.code, type: g.type, number: g.number, title: g.title,
+      students: membersOf.all(g.id)
+    }))
   });
 });
 

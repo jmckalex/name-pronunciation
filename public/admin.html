@@ -528,6 +528,30 @@
     .group-row .g-count { color: var(--ink-faint); white-space: nowrap; }
     .group-row .btn-copy { padding: 0.35em 0.7em; }
 
+    .group-course-head {
+      display: flex;
+      align-items: baseline;
+      gap: 0.6em;
+      padding: 0.9em 0 0.3em;
+      margin-top: 0.5em;
+      border-bottom: 2px solid var(--rule);
+    }
+    .group-course-head:first-child { margin-top: 0; }
+    .gc-name {
+      font-family: var(--sans);
+      font-size: 0.9em;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      color: var(--ink);
+    }
+    .gc-link {
+      font-family: var(--sans);
+      font-size: 0.76em;
+      color: var(--accent);
+      text-decoration: none;
+    }
+    .gc-link:hover { text-decoration: underline; }
+
     .groups-foot {
       display: flex;
       align-items: center;
@@ -1188,17 +1212,32 @@
     function renderGroups(groups) {
       groupsFoot.hidden = groups.length === 0;
       if (groups.length === 0) { groupsList.innerHTML = ''; return; }
-      groupsList.innerHTML = groups.map(g => {
+      // Groups arrive ordered by course code, so same-course groups are
+      // adjacent: emit a course header (with a link to the course page)
+      // whenever the course code changes.
+      let html = '';
+      let currentCourse = null;
+      for (const g of groups) {
+        if (g.course_code !== currentCourse) {
+          currentCourse = g.course_code;
+          const courseLink = `${location.origin}/c/${encodeURIComponent(g.course_code)}`;
+          html += `
+            <div class="group-course-head">
+              <span class="gc-name">${escapeHtml(g.course_code)}</span>
+              <a class="gc-link" href="${escapeHtml(courseLink)}" target="_blank" rel="noopener">Course page ↗</a>
+            </div>`;
+        }
         const link = `${location.origin}/g/${encodeURIComponent(g.code)}`;
         const count = `${g.member_count} student${g.member_count === 1 ? '' : 's'}`;
-        return `
+        html += `
           <div class="group-row">
-            <span class="g-code"><a href="${escapeHtml(link)}" target="_blank" rel="noopener">${escapeHtml(g.course_code)} ${escapeHtml(groupLabel(g))}</a></span>
+            <span class="g-code"><a href="${escapeHtml(link)}" target="_blank" rel="noopener">${escapeHtml(groupLabel(g))}</a></span>
             <span class="g-title">${escapeHtml(g.title || '')}</span>
             <span class="g-count">${escapeHtml(count)}</span>
             <button type="button" class="btn-copy" data-link="${escapeHtml(link)}">Copy link</button>
           </div>`;
-      }).join('');
+      }
+      groupsList.innerHTML = html;
     }
 
     // Copy a group's page link to the clipboard.

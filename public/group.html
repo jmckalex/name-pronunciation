@@ -64,9 +64,18 @@
     .lede {
       font-size: 1.05em;
       color: var(--ink-soft);
-      margin-bottom: 2em;
+      margin-bottom: 0.8em;
       font-style: italic;
     }
+
+    .course-link {
+      font-family: var(--sans);
+      font-size: 0.82em;
+      margin: 0 0 2em;
+    }
+    .course-link[hidden] { display: none; }
+    .course-link a { color: var(--accent); text-decoration: none; }
+    .course-link a:hover { text-decoration: underline; }
 
     .count {
       font-family: var(--sans);
@@ -210,6 +219,7 @@
     <div class="eyebrow" id="eyebrow">Reader's View</div>
     <h1 id="heading">Pronunciation <em>Guide</em></h1>
     <p class="lede" id="lede">Listen through the recordings in advance.</p>
+    <p class="course-link" id="course-link" hidden></p>
 
     <div class="count" id="count">Loading…</div>
     <input type="text" class="search" id="search" placeholder="Search by surname or given name…">
@@ -264,6 +274,12 @@
       document.getElementById('lede').textContent = group.title
         ? `${group.title} — listen through the recordings in advance.`
         : 'Listen through the recordings in advance, a moment’s preparation in honour of each student.';
+
+      // Link back to the course page — every group under this course code.
+      const courseLink = document.getElementById('course-link');
+      courseLink.innerHTML =
+        `<a href="/c/${encodeURIComponent(group.courseCode)}">‹ All ${escapeHtml(group.courseCode)} groups</a>`;
+      courseLink.hidden = false;
     }
 
     function showError(message) {
