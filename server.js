@@ -123,11 +123,13 @@ app.post('/api/submit', upload.single('audio'), (req, res) => {
   res.json({ success: true, id: result.lastInsertRowid });
 });
 
-// List all students, sorted by surname.
+// List all students, sorted by surname. Returns summary columns only — the
+// heavy `about` text and other detail are fetched per-student via
+// GET /api/students/:id. Kept lightweight so the admin table and reader page
+// can load the whole roster in one request.
 app.get('/api/students', (req, res) => {
   const rows = db.prepare(`
-    SELECT id, given_name, surname, phonetic, email, programme,
-           department, about, photo, recording_filename, created_at
+    SELECT id, given_name, surname, phonetic, programme, department, recording_filename
       FROM students
      ORDER BY surname COLLATE NOCASE, given_name COLLATE NOCASE
   `).all();
