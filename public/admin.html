@@ -481,6 +481,67 @@
     }
     .btn-copy:hover { background: var(--hover); color: var(--ink); }
 
+    /* --- Course groups panel --- */
+    .import code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.88em;
+    }
+    .groups-format {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.72em;
+      line-height: 1.5;
+      background: var(--paper);
+      border: 1px solid var(--rule);
+      border-radius: 2px;
+      padding: 0.8em 1em;
+      margin: 0 0 1em;
+      overflow-x: auto;
+      color: var(--ink-soft);
+    }
+    .groups-format[hidden] { display: none; }
+    #groups-format-toggle { color: var(--accent); cursor: pointer; }
+
+    .groups-list { margin-top: 1em; }
+    .groups-list:empty { display: none; }
+    .group-row {
+      display: flex;
+      align-items: center;
+      gap: 0.7em;
+      padding: 0.5em 0;
+      border-bottom: 1px solid var(--rule);
+      font-family: var(--sans);
+      font-size: 0.82em;
+    }
+    .group-row:last-child { border-bottom: none; }
+    .group-row .g-code { font-weight: 600; white-space: nowrap; }
+    .group-row .g-code a { color: var(--accent); text-decoration: none; }
+    .group-row .g-code a:hover { text-decoration: underline; }
+    .group-row .g-title {
+      flex: 1;
+      min-width: 0;
+      color: var(--ink-soft);
+      font-style: italic;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .group-row .g-count { color: var(--ink-faint); white-space: nowrap; }
+    .group-row .btn-copy { padding: 0.35em 0.7em; }
+
+    .groups-foot {
+      display: flex;
+      align-items: center;
+      gap: 0.8em;
+      margin-top: 1.2em;
+    }
+    .groups-foot[hidden] { display: none; }
+    .btn-danger {
+      background: transparent;
+      color: var(--accent);
+      border: 1px solid var(--rule);
+    }
+    .btn-danger:hover { background: var(--hover); border-color: var(--accent); }
+
     /* --- About editor inside the panel --- */
     #d-about-editor { background: var(--paper-warm); }
     .panel .ql-toolbar.ql-snow,
@@ -519,6 +580,33 @@
         <button type="button" class="btn-import" id="import-btn">Upload</button>
       </div>
       <div class="import-result" id="import-result" aria-live="polite"></div>
+    </div>
+
+    <div class="import groups">
+      <h2>Course groups</h2>
+      <p>Upload a <strong>.json</strong> file defining lectures, classes, and seminars. Each group lists its students by student&nbsp;ID and gets its own page at <code>/g/&lt;code&gt;</code>. Groups are matched by their code, so re-uploading updates the groups in the file and leaves the rest untouched. <a href="#" id="groups-format-toggle">Show the expected format.</a></p>
+      <pre class="groups-format" id="groups-format" hidden>{
+  "groups": [
+    { "type": "lecture", "courseCode": "PH426",
+      "title": "Philosophy of Science",
+      "students": [100234, 100567] },
+    { "type": "class", "courseCode": "PH426", "number": 1,
+      "students": [100234] },
+    { "type": "seminar", "courseCode": "EC420", "number": 2,
+      "students": [100567] }
+  ]
+}</pre>
+      <div class="import-row">
+        <input type="file" id="groups-file" accept=".json,application/json">
+        <button type="button" class="btn-import" id="groups-btn">Upload</button>
+      </div>
+      <div class="import-result" id="groups-result" aria-live="polite"></div>
+      <div class="groups-list" id="groups-list"></div>
+      <div class="groups-foot" id="groups-foot" hidden>
+        <a class="btn-export" href="/api/groups/links.csv">⤓ Export group links (CSV)</a>
+        <span class="spacer"></span>
+        <button type="button" class="btn-danger" id="groups-clear">Remove all groups</button>
+      </div>
     </div>
 
     <div class="exportbar">
@@ -1060,8 +1148,141 @@
       }
     });
 
+    // --- Course groups ------------------------------------------------------
+    const groupsFile = document.getElementById('groups-file');
+    const groupsBtn = document.getElementById('groups-btn');
+    const groupsResult = document.getElementById('groups-result');
+    const groupsList = document.getElementById('groups-list');
+    const groupsFoot = document.getElementById('groups-foot');
+    const groupsClear = document.getElementById('groups-clear');
+
+    // Show / hide the expected-format example.
+    document.getElementById('groups-format-toggle').addEventListener('click', e => {
+      e.preventDefault();
+      const fmt = document.getElementById('groups-format');
+      fmt.hidden = !fmt.hidden;
+      e.target.textContent = fmt.hidden
+        ? 'Show the expected format.' : 'Hide the expected format.';
+    });
+
+    /** Human-readable label for a group, e.g. "Class 1" or "Lecture". */
+    function groupLabel(g) {
+      const kind = g.type.charAt(0).toUpperCase() + g.type.slice(1);
+      return g.number == null ? kind : `${kind} ${g.number}`;
+    }
+
+    async function loadGroups() {
+      let groups;
+      try {
+        const res = await fetch('/api/groups');
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        groups = await res.json();
+      } catch (err) {
+        groupsFoot.hidden = true;
+        groupsList.innerHTML = '<div class="tmsg error">Could not load groups.</div>';
+        return;
+      }
+      renderGroups(groups);
+    }
+
+    function renderGroups(groups) {
+      groupsFoot.hidden = groups.length === 0;
+      if (groups.length === 0) { groupsList.innerHTML = ''; return; }
+      groupsList.innerHTML = groups.map(g => {
+        const link = `${location.origin}/g/${encodeURIComponent(g.code)}`;
+        const count = `${g.member_count} student${g.member_count === 1 ? '' : 's'}`;
+        return `
+          <div class="group-row">
+            <span class="g-code"><a href="${escapeHtml(link)}" target="_blank" rel="noopener">${escapeHtml(g.course_code)} ${escapeHtml(groupLabel(g))}</a></span>
+            <span class="g-title">${escapeHtml(g.title || '')}</span>
+            <span class="g-count">${escapeHtml(count)}</span>
+            <button type="button" class="btn-copy" data-link="${escapeHtml(link)}">Copy link</button>
+          </div>`;
+      }).join('');
+    }
+
+    // Copy a group's page link to the clipboard.
+    groupsList.addEventListener('click', async e => {
+      const btn = e.target.closest('.btn-copy');
+      if (!btn) return;
+      try {
+        await navigator.clipboard.writeText(btn.dataset.link);
+        btn.textContent = 'Copied';
+        setTimeout(() => { btn.textContent = 'Copy link'; }, 1500);
+      } catch (err) {
+        btn.textContent = 'Copy failed';
+      }
+    });
+
+    function showGroupsError(message) {
+      groupsResult.className = 'import-result error';
+      groupsResult.textContent = message;
+    }
+
+    function showGroupsSummary(data) {
+      groupsResult.className = 'import-result';
+      const added = data.added || [];
+      const updated = data.updated || [];
+      const untouched = data.untouched || [];
+      let html = `<div class="summary">${added.length} added, ${updated.length} updated, ` +
+                 `${untouched.length} left unchanged.</div>`;
+      if (data.unknownStudents && data.unknownStudents.length) {
+        const total = data.unknownStudents.reduce((n, u) => n + u.ids.length, 0);
+        html += `<div>${total} student ID${total === 1 ? '' : 's'} not in the roster ` +
+          `${total === 1 ? 'was' : 'were'} skipped:</div><ul>` +
+          data.unknownStudents.map(u =>
+            `<li>${escapeHtml(u.code)}: ${u.ids.map(id => escapeHtml(String(id))).join(', ')}</li>`
+          ).join('') + '</ul>';
+      }
+      if (data.errors && data.errors.length) {
+        html += `<div>${data.errors.length} problem${data.errors.length === 1 ? '' : 's'} ` +
+          `in the file:</div><ul>` +
+          data.errors.map(msg => `<li>${escapeHtml(msg)}</li>`).join('') + '</ul>';
+      }
+      groupsResult.innerHTML = html;
+    }
+
+    groupsBtn.addEventListener('click', async () => {
+      const file = groupsFile.files[0];
+      if (!file) { showGroupsError('Choose a file first.'); return; }
+      groupsBtn.disabled = true;
+      groupsResult.className = 'import-result';
+      groupsResult.textContent = 'Uploading…';
+      try {
+        const fd = new FormData();
+        fd.append('file', file);
+        const res = await fetch('/api/groups/import', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        showGroupsSummary(data);
+        groupsFile.value = '';
+        await loadGroups();
+      } catch (err) {
+        showGroupsError(err.message || 'Import failed.');
+      } finally {
+        groupsBtn.disabled = false;
+      }
+    });
+
+    groupsClear.addEventListener('click', async () => {
+      if (!confirm('Remove all course groups? This deletes every group and its membership. Student records are not affected. This cannot be undone.')) return;
+      groupsClear.disabled = true;
+      try {
+        const res = await fetch('/api/groups', { method: 'DELETE' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        groupsResult.className = 'import-result';
+        groupsResult.textContent = '';
+        await loadGroups();
+      } catch (err) {
+        showGroupsError('Could not remove groups — try reloading the page.');
+      } finally {
+        groupsClear.disabled = false;
+      }
+    });
+
     updateSortIndicators();
     load();
+    loadGroups();
   </script>
 </body>
 </html>
