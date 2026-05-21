@@ -55,6 +55,8 @@ Each group has a `type` (`lecture`, `class`, or `seminar`), a `courseCode`, and 
 
 Groups are matched by that code: re-uploading a file adds or updates the groups it contains and leaves any others untouched. The admin page reports what was added, updated, and left unchanged, and flags any student IDs not found in the roster. It lists every group with its link (also exportable as a CSV), and a "Remove all groups" action clears them for a fresh start.
 
+Each course also has a **course page** at `/c/<courseCode>` (for example `/c/PH426`) that gathers all of that course's groups — lecture, classes, and seminars — onto one page. Every group is a collapsible section, closed by default and opened with a click (or with "Expand all"), so a course with many groups stays easy to scan. A group page links back to its course page, and the admin group list links to it too.
+
 ## Quick start (local development)
 
 ```bash
@@ -189,7 +191,7 @@ This application processes voice recordings, photographs, and short written biog
 
 Each student reaches their own page through a per-student secret link (`/s/<token>`) — a 128-bit unguessable token, exported from the admin page for the institution to distribute (by mail-merge; the app does not send email itself). A leaked link exposes only that one student's page. The tokens do not expire and cannot currently be revoked from the UI; adding revocation would be a small change.
 
-The reader page, by contrast, is still open to anyone with the URL, and `GET /api/students` (which it uses) and the `/photos` and `/recordings` directories are served publicly. The course-group pages (`/g/<code>` and the `GET /api/groups/:code` data behind them) are public on the same footing: the group code is not a secret, so anyone who can guess or is given one — `PH426class1` and the like are short and predictable — can see that group's photos, names, and recordings. Before deployment you should restrict the reader and group pages to the people who need them — e.g. via HTTP basic auth in nginx, or an institutional SSO integration — and consider whether the public roster and group APIs and the media directories should be locked down with them. (The admin-only group *management* endpoints — upload, list, CSV export, and delete — are already behind the admin password; only the per-group viewing pages are open.)
+The reader page, by contrast, is still open to anyone with the URL, and `GET /api/students` (which it uses) and the `/photos` and `/recordings` directories are served publicly. The course-group and course pages (`/g/<code>` and `/c/<courseCode>`, and the `GET /api/groups/:code` and `GET /api/courses/:code` data behind them) are public on the same footing: neither a group code nor a course code is a secret, so anyone who can guess or is given one — `PH426class1`, `PH426` and the like are short and predictable — can see those students' photos, names, and recordings. Before deployment you should restrict the reader, group, and course pages to the people who need them — e.g. via HTTP basic auth in nginx, or an institutional SSO integration — and consider whether the public roster and group APIs and the media directories should be locked down with them. (The admin-only group *management* endpoints — upload, list, CSV export, and delete — are already behind the admin password; only the per-group viewing pages are open.)
 
 The HTTP Basic protection on the admin page is deliberately minimal, to keep the surface area small and the code easy to audit; a stronger scheme can be added — see "Future work".
 
