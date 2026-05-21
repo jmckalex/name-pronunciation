@@ -3,13 +3,15 @@
 > *"A person's name is to that person the sweetest and most important sound in any language."*
 > — Dale Carnegie
 
-A small web application that lets students record the correct pronunciation of their name ahead of a graduation ceremony, so that the person reading names aloud can practise beforehand and get it right on the day.
+A small, self-hosted web application for collecting students' names — their correct spelling and pronunciation — alongside an optional photograph and a short biography, and organising that information by department, degree programme, course, and class.
 
 ## Why this exists
 
-Graduation ceremonies involve reading hundreds of names from many linguistic backgrounds, and the person at the lectern usually meets most of those names cold. Mispronunciations are common, and for the graduating student — and their family in the audience — they sting. This tool gives students a simple way to record themselves saying their own name, and gives the reader a private page to listen through the list in advance, grouped alphabetically by surname.
+The application began with a single, concrete problem. Graduation ceremonies involve reading hundreds of names aloud, from many linguistic backgrounds, and the person at the lectern usually meets most of those names cold. A mispronounced name, on the day it most matters, stings — for the graduating student and their family in the audience. So the first thing the application does is let students record themselves saying their own name, and give the reader a private page to listen through in advance.
 
-Each student gets a personal page — reached through a private link — to record their name, give an optional phonetic spelling, upload a photo, and write a short introduction. The reader gets a single page to browse and search the whole list. No accounts to manage, no app to install, nothing to learn.
+But a name is rarely wanted on its own. Around it, the application collects the things that place a student: a photograph, a short biography, and — from the institution's own roster — their department, degree programme, and the courses and classes they take. The result is a small, flexible record of the student body — names, faces, voices, and a few words — that can be browsed whole, a single class at a time, or filtered down to one department or one degree.
+
+Each student gets a personal page — reached through a private link — to record their name, give an optional phonetic spelling, upload a photo, and write a short introduction. The reader gets pages to browse and search: the whole roster, a single teaching group, or a whole course. No accounts to manage, no app to install, nothing to learn.
 
 ## Screenshots
 
