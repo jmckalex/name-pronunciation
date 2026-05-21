@@ -9,7 +9,7 @@ A small web application that lets students record the correct pronunciation of t
 
 Graduation ceremonies involve reading hundreds of names from many linguistic backgrounds, and the person at the lectern usually meets most of those names cold. Mispronunciations are common, and for the graduating student — and their family in the audience — they sting. This tool gives students a simple way to record themselves saying their own name, and gives the reader a private page to listen through the list in advance, grouped alphabetically by surname.
 
-It is deliberately minimal: a single recording per student, an optional phonetic spelling, and a browser-based audio player for the reader. No accounts to manage, no app to install, nothing to learn.
+Each student gets a personal page — reached through a private link — to record their name, give an optional phonetic spelling, upload a photo, and write a short introduction. The reader gets a single page to browse and search the whole list. No accounts to manage, no app to install, nothing to learn.
 
 ## Screenshots
 
@@ -17,13 +17,13 @@ It is deliberately minimal: a single recording per student, an optional phonetic
 
 ## How it works
 
-**For students.** A single page asks for given name, surname, and an optional phonetic spelling, then captures a short audio recording via the browser's microphone (using the standard MediaRecorder API — no plugins, works on phones and laptops). Students can listen back and re-record before submitting.
+**For students.** Each student has a personal page, reached through a unique secret link (`/s/<token>`) the institution sends them. The page is pre-filled with their name from the roster; they can correct it, record their name via the browser's microphone (the standard MediaRecorder API — no plugins, works on phones and laptops), upload a photo, and write a short "About you" introduction in a simple rich-text editor. Everything can be revisited and changed at the same link until the ceremony.
 
-**For the reader.** A separate page lists all submissions grouped alphabetically by surname, with a live search filter and inline audio players. Recordings are loaded lazily, so the page stays fast even with several hundred entries.
+**For the reader.** A separate page lists every student grouped alphabetically by surname — each with their photo (or initials), name, phonetic spelling, and an inline audio player — behind a live search filter.
 
-**For the administrator.** A password-protected admin page (`/admin.html`) shows the whole student roster in a searchable, sortable table that stays responsive even with many thousands of students. Records can be corrected individually in a detail panel, or selected and deleted in bulk. A roster can also be pre-loaded by uploading a spreadsheet — see "Importing a roster" below.
+**For the administrator.** A password-protected admin page (`/admin.html`) shows the whole student roster in a searchable, sortable table that stays responsive even with many thousands of students. A detail panel shows each student's photo and personal link and lets their record be corrected, including their bio; records can also be selected and deleted in bulk. A roster can be pre-loaded by uploading a spreadsheet (see "Importing a roster" below), and every student's personal link can be exported as a CSV for the institution to send out by mail-merge.
 
-**Behind the scenes.** A small Node/Express server, a SQLite database for the student roster, and audio files stored on disk as WebM/Opus. No external services, no third-party APIs, nothing to pay for.
+**Behind the scenes.** A small Node/Express server, a SQLite database for the student roster, and audio recordings plus student photos stored on disk. No external services, no third-party APIs, nothing to pay for.
 
 ## Importing a roster
 
@@ -41,8 +41,10 @@ npm start
 ```
 
 Then open:
-- `http://localhost:3000/` — student recording page
+- `http://localhost:3000/` — landing page
+- `http://localhost:3000/admin.html` — admin roster page (`admin` / `admin`)
 - `http://localhost:3000/reader.html` — reader's browsing page
+- `http://localhost:3000/s/<token>` — a student's personal page; get a token from the admin page's CSV export
 
 Microphone access requires a secure context, but `localhost` counts as secure, so this works without TLS during development. In production you will need HTTPS (see below).
 
@@ -127,23 +129,25 @@ sudo certbot --nginx -d pronounce.example.ac.uk
 
 ### 4. Backups
 
-The application's entire state lives in two places:
+The application's entire state lives in three places:
 
 - `pronunciations.db` — the SQLite database with names and metadata
 - `recordings/` — the audio files
+- `photos/` — the student photos
 
-A nightly rsync of both to a second location is enough. For example:
+A nightly rsync of all three to a second location is enough. For example:
 
 ```bash
 # /etc/cron.daily/name-pronunciation-backup
 rsync -a /home/YOUR-USER/name-pronunciation/pronunciations.db \
          /home/YOUR-USER/name-pronunciation/recordings/ \
+         /home/YOUR-USER/name-pronunciation/photos/ \
          backup-host:/backups/name-pronunciation/$(date +\%F)/
 ```
 
 ## Data protection
 
-This application processes voice recordings of identifiable individuals, which constitute personal data under UK GDPR. Anyone deploying it for real use should review the following points with their institution's data protection officer.
+This application processes voice recordings, photographs, and short written biographies of identifiable individuals — all personal data under UK GDPR. Anyone deploying it for real use should review the following points with their institution's data protection officer.
 
 **Lawful basis.** Consent is the natural basis: students choose to record themselves, and the purpose (helping the reader pronounce their name at graduation) is narrow and obvious. The student-facing page should state the purpose, the retention period, and how to request deletion before they record. Note that pre-loading a roster by spreadsheet import processes identifiable data (names, student IDs, programmes) before any student has acted; whether that is covered by the same basis, or needs its own, is a question for the institution's data protection officer.
 
@@ -151,13 +155,9 @@ This application processes voice recordings of identifiable individuals, which c
 
 **Access control.** The admin page (`/admin.html`) and its data-modifying API endpoints are protected by HTTP Basic authentication. The shipped credentials are a placeholder (`admin` / `admin`, overridable via the `ADMIN_USER` and `ADMIN_PASS` environment variables) and **must be changed before any real deployment.**
 
-The student page and the reader page are open to anyone with the URL. Before deployment you should at minimum:
+Each student reaches their own page through a per-student secret link (`/s/<token>`) — a 128-bit unguessable token, exported from the admin page for the institution to distribute (by mail-merge; the app does not send email itself). A leaked link exposes only that one student's page. The tokens do not expire and cannot currently be revoked from the UI; adding revocation would be a small change.
 
-1. Restrict the reader page to the person reading at the ceremony, e.g. via HTTP basic auth in nginx, or an institutional SSO integration.
-2. Decide on a student authentication model. Options include:
-   - Trusting the URL (acceptable only for small, trusted cohorts).
-   - Per-student tokens emailed individually (a reasonable middle ground for a one-off event).
-   - Full SSO integration (the most robust option, but requires coordination with central IT).
+The reader page, by contrast, is still open to anyone with the URL, and `GET /api/students` (which it uses) and the `/photos` and `/recordings` directories are served publicly. Before deployment you should restrict the reader page to the person reading at the ceremony — e.g. via HTTP basic auth in nginx, or an institutional SSO integration — and consider whether the public roster API and media directories should be locked down with it.
 
 The HTTP Basic protection on the admin page is deliberately minimal, to keep the surface area small and the code easy to audit; a stronger scheme can be added — see "Future work".
 
@@ -169,9 +169,9 @@ The HTTP Basic protection on the admin page is deliberately minimal, to keep the
 
 The reference implementation is intentionally minimal. Likely useful additions:
 
-- **Stronger authentication.** The admin page uses placeholder HTTP Basic credentials; a real deployment needs proper admin credentials, and ideally per-student tokens (`?t=<secret>`) for the recording page and basic auth or SSO for the reader page.
-- **Scheduled cleanup.** A cron job (or `node-cron` task) that deletes recordings older than the configured retention period.
-- **CSV export.** For the reader to print a backup list with phonetic spellings.
+- **Stronger authentication.** The admin page uses placeholder HTTP Basic credentials; a real deployment needs proper admin credentials, and basic auth or SSO for the reader page. (The student page is now protected by per-student tokens.)
+- **Token revocation.** A way to regenerate a student's token from the admin page, invalidating a leaked link.
+- **Scheduled cleanup.** A cron job (or `node-cron` task) that deletes recordings and photos older than the configured retention period.
 - **IPA helper.** A small clickable IPA palette to make phonetic entry easier for students who want to provide one.
 - **Internationalisation.** The student-facing strings are currently in English only.
 
