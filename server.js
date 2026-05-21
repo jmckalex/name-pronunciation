@@ -2,6 +2,8 @@
 const express = require('express');
 const multer = require('multer');
 const Database = require('better-sqlite3');
+const ExcelJS = require('exceljs');
+const { Readable } = require('stream');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -167,6 +169,204 @@ app.delete('/api/students/:id', requireAdmin, (req, res) => {
     db.prepare('DELETE FROM students WHERE id = ?').run(req.params.id);
   }
   res.json({ success: true });
+});
+
+// --- Roster import from spreadsheet -----------------------------------------
+// Accepts an .xlsx or .csv upload, matches columns to known fields by header
+// name, and upserts students keyed by student ID. The uploaded file is parsed
+// in memory and never written to disk — it is personal data.
+
+// Spreadsheet header text (normalised) -> database column. Headers are matched
+// case-insensitively and ignoring punctuation, so "Student ID", "student_id"
+// and "studentid" all map to `id`.
+const COLUMN_ALIASES = {
+  id:         ['id', 'student id', 'student number', 'student no'],
+  given_name: ['given name', 'given names', 'first name', 'forename'],
+  surname:    ['surname', 'family name', 'last name'],
+  phonetic:   ['phonetic', 'phonetic spelling'],
+  email:      ['email', 'email address', 'e mail'],
+  programme:  ['programme', 'program'],
+  department: ['department', 'dept'],
+  about:      ['about', 'bio', 'biography'],
+  photo:      ['photo', 'photograph', 'photo filename']
+};
+
+// Reverse lookup: normalised header -> canonical column name.
+const HEADER_LOOKUP = {};
+for (const [column, aliases] of Object.entries(COLUMN_ALIASES)) {
+  for (const alias of aliases) HEADER_LOOKUP[alias] = column;
+}
+
+// Columns an import may write. `id` is the key; `recording_filename` and
+// `created_at` are never set by an import.
+const IMPORTABLE_COLUMNS = ['given_name', 'surname', 'phonetic', 'email',
+                            'programme', 'department', 'about', 'photo'];
+
+/**
+ * Normalise a header string: lower-case, with punctuation collapsed to spaces.
+ * @param {string} text
+ * @returns {string}
+ */
+function normaliseHeader(text) {
+  return String(text).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+/**
+ * Convert an ExcelJS cell value to a trimmed string. ExcelJS returns numbers,
+ * dates, and rich-text/hyperlink/formula objects as well as plain strings.
+ * @param {*} value
+ * @returns {string}
+ */
+function cellToString(value) {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value === 'object') {
+    if (typeof value.text === 'string') return value.text.trim();
+    if (Array.isArray(value.richText)) return value.richText.map(p => p.text).join('').trim();
+    if (value.result !== undefined) return cellToString(value.result);
+    if (value.hyperlink) return String(value.hyperlink).replace(/^mailto:/i, '').trim();
+  }
+  return String(value).trim();
+}
+
+// Prepared statements for the upsert.
+const findStudent = db.prepare('SELECT id FROM students WHERE id = ?');
+const insertStudent = db.prepare(`
+  INSERT INTO students (id, given_name, surname, phonetic, email, programme, department, about, photo)
+  VALUES (@id, @given_name, @surname, @phonetic, @email, @programme, @department, @about, @photo)
+`);
+
+/**
+ * Insert a student, or update one that already exists. On update, only columns
+ * with a non-empty incoming value are written, so blank cells never erase
+ * existing data (e.g. a student's recording or self-entered "about" text).
+ * @param {object} rec parsed row keyed by canonical column name; `id` numeric.
+ * @returns {'inserted'|'updated'}
+ */
+function upsertStudent(rec) {
+  if (!findStudent.get(rec.id)) {
+    const params = { id: rec.id };
+    for (const col of IMPORTABLE_COLUMNS) params[col] = rec[col] || null;
+    insertStudent.run(params);
+    return 'inserted';
+  }
+  const setCols = IMPORTABLE_COLUMNS.filter(col => rec[col]);
+  if (setCols.length > 0) {
+    const params = { id: rec.id };
+    for (const col of setCols) params[col] = rec[col];
+    db.prepare(
+      `UPDATE students SET ${setCols.map(c => `${c} = @${c}`).join(', ')} WHERE id = @id`
+    ).run(params);
+  }
+  return 'updated';
+}
+
+/**
+ * Parse a roster spreadsheet and upsert its rows.
+ * @param {Buffer} buffer the uploaded file
+ * @param {boolean} isCsv true for .csv, false for .xlsx
+ * @returns {Promise<{inserted:number, updated:number, skipped:object[], ignoredColumns:string[]}>}
+ */
+async function importRoster(buffer, isCsv) {
+  const workbook = new ExcelJS.Workbook();
+  let sheet;
+  if (isCsv) {
+    sheet = await workbook.csv.read(Readable.from([buffer]));
+  } else {
+    await workbook.xlsx.load(buffer);
+    sheet = workbook.worksheets[0];
+  }
+  if (!sheet || sheet.rowCount < 1) {
+    throw new Error('The spreadsheet appears to be empty.');
+  }
+
+  // Map header columns (row 1) to database fields.
+  const colMap = {};
+  const ignoredColumns = [];
+  sheet.getRow(1).eachCell((cell, colNumber) => {
+    const raw = cellToString(cell.value);
+    if (!raw) return;
+    const column = HEADER_LOOKUP[normaliseHeader(raw)];
+    if (column && !(column in colMap)) {
+      colMap[column] = colNumber;
+    } else {
+      ignoredColumns.push(raw);
+    }
+  });
+
+  const required = ['id', 'given_name', 'surname'];
+  const missing = required.filter(c => !(c in colMap));
+  if (missing.length > 0) {
+    const names = { id: 'student ID', given_name: 'given name', surname: 'surname' };
+    throw new Error(`Missing required column(s): ${missing.map(c => names[c]).join(', ')}.`);
+  }
+
+  // Parse and validate data rows.
+  const valid = [];
+  const skipped = [];
+  for (let r = 2; r <= sheet.rowCount; r++) {
+    const row = sheet.getRow(r);
+    const rec = {};
+    for (const [column, colNumber] of Object.entries(colMap)) {
+      rec[column] = cellToString(row.getCell(colNumber).value);
+    }
+    if (Object.values(rec).every(v => !v)) continue; // blank row
+
+    if (!/^\d+$/.test(rec.id)) {
+      skipped.push({ row: r, reason: `student ID is not a whole number ("${rec.id}")` });
+      continue;
+    }
+    if (!rec.given_name) { skipped.push({ row: r, reason: 'given name is blank' }); continue; }
+    if (!rec.surname)    { skipped.push({ row: r, reason: 'surname is blank' }); continue; }
+    rec.id = parseInt(rec.id, 10);
+    valid.push(rec);
+  }
+
+  const apply = db.transaction(rows => {
+    let inserted = 0, updated = 0;
+    for (const rec of rows) {
+      if (upsertStudent(rec) === 'inserted') inserted++; else updated++;
+    }
+    return { inserted, updated };
+  });
+  const { inserted, updated } = apply(valid);
+
+  return { inserted, updated, skipped, ignoredColumns };
+}
+
+// In-memory upload handler for the roster import — the file is never persisted.
+const rosterUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 2 * 1024 * 1024 } // 2 MB — a roster sheet is small
+}).single('file');
+
+// Import a roster spreadsheet (admin only).
+app.post('/api/import', requireAdmin, (req, res) => {
+  rosterUpload(req, res, async (uploadErr) => {
+    if (uploadErr) {
+      const msg = uploadErr.code === 'LIMIT_FILE_SIZE'
+        ? 'File too large — 2 MB maximum.'
+        : 'Upload failed.';
+      return res.status(400).json({ error: msg });
+    }
+    if (!req.file) {
+      return res.status(400).json({ error: 'No file uploaded.' });
+    }
+    const name = (req.file.originalname || '').toLowerCase();
+    const isCsv = name.endsWith('.csv');
+    const isXlsx = name.endsWith('.xlsx');
+    if (!isCsv && !isXlsx) {
+      return res.status(400).json({ error: 'Unsupported file type — upload a .xlsx or .csv file.' });
+    }
+    try {
+      const summary = await importRoster(req.file.buffer, isCsv);
+      res.json({ success: true, ...summary });
+    } catch (err) {
+      res.status(400).json({ error: err.message || 'Could not read the spreadsheet.' });
+    }
+  });
 });
 
 app.listen(PORT, '127.0.0.1', () => {

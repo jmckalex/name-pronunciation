@@ -93,6 +93,56 @@
     .search:focus { outline: none; border-color: var(--accent); }
     .search::placeholder { color: var(--ink-faint); font-style: italic; }
 
+    .import {
+      border: 1px solid var(--rule);
+      border-radius: 3px;
+      background: var(--paper-warm);
+      padding: 1.2em 1.4em;
+      margin-bottom: 2.4em;
+    }
+    .import h2 {
+      font-family: var(--serif);
+      font-weight: 500;
+      font-size: 1.15em;
+      margin: 0 0 0.4em 0;
+    }
+    .import p {
+      font-size: 0.92em;
+      color: var(--ink-soft);
+      margin: 0 0 1em 0;
+    }
+    .import-row {
+      display: flex;
+      gap: 0.8em;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    input[type="file"] {
+      font-family: var(--sans);
+      font-size: 0.8em;
+      color: var(--ink-soft);
+      flex: 1;
+      min-width: 12em;
+    }
+    .btn-import {
+      background: var(--accent);
+      color: var(--paper);
+      border: 1px solid var(--accent);
+    }
+    .btn-import:hover:not(:disabled) { background: var(--accent-soft); }
+    .btn-import:disabled { opacity: 0.4; cursor: default; }
+    .import-result {
+      font-family: var(--sans);
+      font-size: 0.82em;
+      margin-top: 1em;
+      line-height: 1.6;
+      color: var(--ink-soft);
+    }
+    .import-result:empty { display: none; }
+    .import-result.error { color: var(--accent); }
+    .import-result .summary { font-weight: 600; color: var(--ink); }
+    .import-result ul { margin: 0.3em 0 0.6em; padding-left: 1.4em; }
+
     .entry {
       border: 1px solid var(--rule);
       border-radius: 3px;
@@ -230,6 +280,16 @@
     <div class="eyebrow">Administration</div>
     <h1>Student <em>Roster</em></h1>
     <p class="lede">Review, correct, and remove student records. Edits take effect immediately on the reader's page.</p>
+
+    <div class="import">
+      <h2>Import roster</h2>
+      <p>Upload an <strong>.xlsx</strong> or <strong>.csv</strong> file. Each row is a student; columns are matched by header name — recognised headers are student&nbsp;ID, given&nbsp;name, surname, email, programme, department, phonetic, about, and photo. Student&nbsp;ID, given&nbsp;name, and surname are required. Existing students (matched by student&nbsp;ID) are updated; a blank cell never overwrites existing data.</p>
+      <div class="import-row">
+        <input type="file" id="import-file" accept=".xlsx,.csv">
+        <button type="button" class="btn-import" id="import-btn">Upload</button>
+      </div>
+      <div class="import-result" id="import-result" aria-live="polite"></div>
+    </div>
 
     <div class="count" id="count">Loading…</div>
     <input type="text" class="search" id="search" placeholder="Search by name, email, programme, or department…">
@@ -416,6 +476,52 @@
       refreshDirty(e.target.closest('.entry'));
     });
     document.getElementById('search').addEventListener('input', applySearch);
+
+    // --- Roster import ---
+    const importBtn = document.getElementById('import-btn');
+    const importFile = document.getElementById('import-file');
+    const importResult = document.getElementById('import-result');
+
+    function showImportError(message) {
+      importResult.className = 'import-result error';
+      importResult.textContent = message;
+    }
+
+    function showImportSummary(data) {
+      importResult.className = 'import-result';
+      let html = `<div class="summary">${data.inserted} added, ${data.updated} updated.</div>`;
+      if (data.skipped && data.skipped.length) {
+        html += `<div>${data.skipped.length} row${data.skipped.length === 1 ? '' : 's'} skipped:</div><ul>` +
+          data.skipped.map(s => `<li>Row ${s.row}: ${escapeHtml(s.reason)}</li>`).join('') + '</ul>';
+      }
+      if (data.ignoredColumns && data.ignoredColumns.length) {
+        html += `<div>Unrecognised column${data.ignoredColumns.length === 1 ? '' : 's'} ignored: ` +
+          data.ignoredColumns.map(escapeHtml).join(', ') + '.</div>';
+      }
+      importResult.innerHTML = html;
+    }
+
+    importBtn.addEventListener('click', async () => {
+      const file = importFile.files[0];
+      if (!file) { showImportError('Choose a file first.'); return; }
+      importBtn.disabled = true;
+      importResult.className = 'import-result';
+      importResult.textContent = 'Uploading…';
+      try {
+        const fd = new FormData();
+        fd.append('file', file);
+        const res = await fetch('/api/import', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        showImportSummary(data);
+        importFile.value = '';
+        await load();
+      } catch (err) {
+        showImportError(err.message || 'Import failed.');
+      } finally {
+        importBtn.disabled = false;
+      }
+    });
 
     load();
   </script>
