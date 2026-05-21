@@ -15,16 +15,25 @@ if (!fs.existsSync(RECORDINGS_DIR)) {
   fs.mkdirSync(RECORDINGS_DIR, { recursive: true });
 }
 
-// Database setup
+// Database setup. The `students` table is the roster: one row per student,
+// whether or not they have recorded their name yet. `id` is the student ID for
+// rows loaded from a roster spreadsheet; rows created by a self-submitted
+// recording get an auto-assigned id. `recording_filename` is null until a
+// recording exists; `photo` is reserved for a future photo-upload feature.
 const db = new Database(path.join(__dirname, 'pronunciations.db'));
 db.exec(`
-  CREATE TABLE IF NOT EXISTS recordings (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    given_name TEXT NOT NULL,
-    surname TEXT NOT NULL,
-    phonetic TEXT,
-    filename TEXT NOT NULL,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  CREATE TABLE IF NOT EXISTS students (
+    id                 INTEGER PRIMARY KEY,
+    given_name         TEXT NOT NULL,
+    surname            TEXT NOT NULL,
+    phonetic           TEXT,
+    email              TEXT,
+    programme          TEXT,
+    department         TEXT,
+    about              TEXT,
+    photo              TEXT,
+    recording_filename TEXT,
+    created_at         DATETIME DEFAULT CURRENT_TIMESTAMP
   )
 `);
 
@@ -98,53 +107,64 @@ app.use(express.static('public'));
 app.use('/recordings', express.static(RECORDINGS_DIR));
 app.use(express.json());
 
-// Submit a recording
+// Submit a recording. This is the student-facing flow: it always creates a new
+// student row and requires an audio file. `id` is auto-assigned.
 app.post('/api/submit', upload.single('audio'), (req, res) => {
   const { givenName, surname, phonetic } = req.body;
   if (!givenName || !surname || !req.file) {
     return res.status(400).json({ error: 'Missing required fields' });
   }
   const stmt = db.prepare(
-    'INSERT INTO recordings (given_name, surname, phonetic, filename) VALUES (?, ?, ?, ?)'
+    'INSERT INTO students (given_name, surname, phonetic, recording_filename) VALUES (?, ?, ?, ?)'
   );
   const result = stmt.run(givenName.trim(), surname.trim(), (phonetic || '').trim(), req.file.filename);
   res.json({ success: true, id: result.lastInsertRowid });
 });
 
-// List all recordings, sorted by surname
-app.get('/api/recordings', (req, res) => {
-  const rows = db.prepare(
-    'SELECT id, given_name, surname, phonetic, filename, created_at FROM recordings ORDER BY surname COLLATE NOCASE, given_name COLLATE NOCASE'
-  ).all();
+// List all students, sorted by surname.
+app.get('/api/students', (req, res) => {
+  const rows = db.prepare(`
+    SELECT id, given_name, surname, phonetic, email, programme,
+           department, about, photo, recording_filename, created_at
+      FROM students
+     ORDER BY surname COLLATE NOCASE, given_name COLLATE NOCASE
+  `).all();
   res.json(rows);
 });
 
-// Update a recording's metadata (admin only). The audio file itself is not
-// editable here — only the submitted name fields.
-app.put('/api/recordings/:id', requireAdmin, (req, res) => {
-  const { givenName, surname, phonetic } = req.body;
+// Update a student's text fields (admin only). The recording and photo files
+// are not editable here — only the name and roster metadata.
+app.put('/api/students/:id', requireAdmin, (req, res) => {
+  const { givenName, surname, phonetic, email, programme, department, about } = req.body;
   if (typeof givenName !== 'string' || typeof surname !== 'string' ||
       !givenName.trim() || !surname.trim()) {
     return res.status(400).json({ error: 'Given name and surname are required' });
   }
-  const row = db.prepare('SELECT id FROM recordings WHERE id = ?').get(req.params.id);
+  const row = db.prepare('SELECT id FROM students WHERE id = ?').get(req.params.id);
   if (!row) {
-    return res.status(404).json({ error: 'Recording not found' });
+    return res.status(404).json({ error: 'Student not found' });
   }
-  const cleanPhonetic = typeof phonetic === 'string' ? phonetic.trim() : '';
-  db.prepare(
-    'UPDATE recordings SET given_name = ?, surname = ?, phonetic = ? WHERE id = ?'
-  ).run(givenName.trim(), surname.trim(), cleanPhonetic, req.params.id);
+  const str = v => (typeof v === 'string' ? v.trim() : '');
+  db.prepare(`
+    UPDATE students
+       SET given_name = ?, surname = ?, phonetic = ?, email = ?,
+           programme = ?, department = ?, about = ?
+     WHERE id = ?
+  `).run(givenName.trim(), surname.trim(), str(phonetic), str(email),
+         str(programme), str(department), str(about), req.params.id);
   res.json({ success: true });
 });
 
-// Delete a recording (admin only — for cleanup / bad submissions)
-app.delete('/api/recordings/:id', requireAdmin, (req, res) => {
-  const row = db.prepare('SELECT filename FROM recordings WHERE id = ?').get(req.params.id);
+// Delete a student (admin only — for cleanup / bad submissions). Removes the
+// associated recording file, if any.
+app.delete('/api/students/:id', requireAdmin, (req, res) => {
+  const row = db.prepare('SELECT recording_filename FROM students WHERE id = ?').get(req.params.id);
   if (row) {
-    const filepath = path.join(RECORDINGS_DIR, row.filename);
-    if (fs.existsSync(filepath)) fs.unlinkSync(filepath);
-    db.prepare('DELETE FROM recordings WHERE id = ?').run(req.params.id);
+    if (row.recording_filename) {
+      const filepath = path.join(RECORDINGS_DIR, row.recording_filename);
+      if (fs.existsSync(filepath)) fs.unlinkSync(filepath);
+    }
+    db.prepare('DELETE FROM students WHERE id = ?').run(req.params.id);
   }
   res.json({ success: true });
 });
@@ -153,4 +173,5 @@ app.listen(PORT, '127.0.0.1', () => {
   console.log(`Server running on http://localhost:${PORT}`);
   console.log(`  Student page:  http://localhost:${PORT}/`);
   console.log(`  Reader page:   http://localhost:${PORT}/reader.html`);
+  console.log(`  Admin page:    http://localhost:${PORT}/admin.html`);
 });

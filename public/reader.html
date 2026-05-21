@@ -148,6 +148,14 @@
       filter: sepia(8%) saturate(0.9);
     }
 
+    .no-recording {
+      flex-shrink: 0;
+      font-family: var(--sans);
+      font-size: 0.78em;
+      font-style: italic;
+      color: var(--ink-faint);
+    }
+
     .empty {
       text-align: center;
       color: var(--ink-faint);
@@ -194,7 +202,7 @@
     let allRecordings = [];
 
     async function load() {
-      const res = await fetch('/api/recordings');
+      const res = await fetch('/api/students');
       allRecordings = await res.json();
       render(allRecordings);
     }
@@ -227,7 +235,9 @@
                 <span class="given">${escapeHtml(r.given_name)}</span>
                 ${r.phonetic ? `<div class="phonetic">${escapeHtml(r.phonetic)}</div>` : ''}
               </div>
-              <audio controls preload="metadata" src="/recordings/${r.filename}"></audio>
+              ${r.recording_filename
+                ? `<audio controls preload="metadata" src="/recordings/${encodeURIComponent(r.recording_filename)}"></audio>`
+                : `<span class="no-recording">no recording yet</span>`}
             </div>
           `).join('')}
         </div>

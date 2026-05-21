@@ -120,7 +120,7 @@
       gap: 0.8em 1em;
       margin-bottom: 1em;
     }
-    .field.phonetic-field { grid-column: 1 / -1; }
+    .field.wide { grid-column: 1 / -1; }
 
     label {
       display: block;
@@ -132,7 +132,7 @@
       margin-bottom: 0.3em;
     }
 
-    input[type="text"] {
+    input[type="text"], textarea {
       width: 100%;
       padding: 0.55em 0.7em;
       font-family: var(--serif);
@@ -143,7 +143,8 @@
       border-radius: 2px;
       transition: border-color 0.15s ease;
     }
-    input[type="text"]:focus { outline: none; border-color: var(--accent); }
+    input[type="text"]:focus, textarea:focus { outline: none; border-color: var(--accent); }
+    textarea { resize: vertical; line-height: 1.45; }
 
     .controls {
       display: flex;
@@ -155,6 +156,12 @@
     audio {
       height: 36px;
       filter: sepia(8%) saturate(0.9);
+    }
+    .no-recording {
+      font-family: var(--sans);
+      font-size: 0.78em;
+      font-style: italic;
+      color: var(--ink-faint);
     }
 
     .spacer { flex: 1; }
@@ -221,29 +228,41 @@
 <body>
   <div class="container">
     <div class="eyebrow">Administration</div>
-    <h1>Recordings <em>Admin</em></h1>
-    <p class="lede">Review, correct, and remove submitted recordings. Edits to a name take effect immediately on the reader's page.</p>
+    <h1>Student <em>Roster</em></h1>
+    <p class="lede">Review, correct, and remove student records. Edits take effect immediately on the reader's page.</p>
 
     <div class="count" id="count">Loading…</div>
-    <input type="text" class="search" id="search" placeholder="Search by surname or given name…">
+    <input type="text" class="search" id="search" placeholder="Search by name, email, programme, or department…">
     <div id="list"></div>
 
     <footer>
-      Recordings hold personal data. Delete them shortly after the ceremony.
+      Student records hold personal data. Delete them shortly after the ceremony.
     </footer>
   </div>
 
   <script>
-    let recordings = [];
+    // Editable text fields, in render order. `wide` fields span both grid
+    // columns; `textarea` fields render as a multi-line box.
+    const FIELDS = [
+      { key: 'given_name', label: 'Given name' },
+      { key: 'surname',    label: 'Surname' },
+      { key: 'email',      label: 'Email' },
+      { key: 'phonetic',   label: 'Phonetic spelling' },
+      { key: 'programme',  label: 'Programme' },
+      { key: 'department', label: 'Department' },
+      { key: 'about',      label: 'About', wide: true, textarea: true }
+    ];
+
+    let students = [];
 
     async function load() {
       const list = document.getElementById('list');
       try {
-        const res = await fetch('/api/recordings');
+        const res = await fetch('/api/students');
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        recordings = await res.json();
+        students = await res.json();
       } catch (err) {
-        list.innerHTML = '<div class="notice error">Could not load recordings. Try reloading the page.</div>';
+        list.innerHTML = '<div class="notice error">Could not load students. Try reloading the page.</div>';
         document.getElementById('count').textContent = '';
         return;
       }
@@ -253,44 +272,41 @@
     function render() {
       const list = document.getElementById('list');
       const count = document.getElementById('count');
-      count.textContent = `${recordings.length} recording${recordings.length === 1 ? '' : 's'}`;
+      count.textContent = `${students.length} student${students.length === 1 ? '' : 's'}`;
 
-      if (recordings.length === 0) {
-        list.innerHTML = '<div class="empty">No recordings yet.</div>';
+      if (students.length === 0) {
+        list.innerHTML = '<div class="empty">No students yet.</div>';
         return;
       }
-      list.innerHTML = recordings.map(entryHtml).join('');
+      list.innerHTML = students.map(entryHtml).join('');
       applySearch();
     }
 
-    function entryHtml(r) {
-      let submitted = '—';
-      if (r.created_at) {
-        const d = new Date(r.created_at.replace(' ', 'T') + 'Z');
-        if (!isNaN(d)) submitted = d.toLocaleString();
+    function entryHtml(s) {
+      let added = '—';
+      if (s.created_at) {
+        const d = new Date(s.created_at.replace(' ', 'T') + 'Z');
+        if (!isNaN(d)) added = d.toLocaleString();
       }
+      const fields = FIELDS.map(f => {
+        const value = s[f.key] || '';
+        const control = f.textarea
+          ? `<textarea class="f-${f.key}" rows="3">${escapeHtml(value)}</textarea>`
+          : `<input type="text" class="f-${f.key}" value="${escapeHtml(value)}">`;
+        return `<div class="field${f.wide ? ' wide' : ''}"><label>${f.label}</label>${control}</div>`;
+      }).join('');
+      const recording = s.recording_filename
+        ? `<audio controls preload="metadata" src="/recordings/${encodeURIComponent(s.recording_filename)}"></audio>`
+        : `<span class="no-recording">No recording</span>`;
       return `
-        <div class="entry" data-id="${r.id}">
+        <div class="entry" data-id="${s.id}">
           <div class="entry-meta">
-            <span>ID ${r.id} · ${escapeHtml(r.filename)}</span>
-            <span>Submitted ${escapeHtml(submitted)}</span>
+            <span>Student ID ${escapeHtml(String(s.id))}</span>
+            <span>Added ${escapeHtml(added)}</span>
           </div>
-          <div class="fields">
-            <div class="field">
-              <label>Given name</label>
-              <input type="text" class="f-given" value="${escapeHtml(r.given_name)}">
-            </div>
-            <div class="field">
-              <label>Surname</label>
-              <input type="text" class="f-surname" value="${escapeHtml(r.surname)}">
-            </div>
-            <div class="field phonetic-field">
-              <label>Phonetic spelling (optional)</label>
-              <input type="text" class="f-phonetic" value="${escapeHtml(r.phonetic || '')}">
-            </div>
-          </div>
+          <div class="fields">${fields}</div>
           <div class="controls">
-            <audio controls preload="metadata" src="/recordings/${encodeURIComponent(r.filename)}"></audio>
+            ${recording}
             <span class="spacer"></span>
             <span class="status" aria-live="polite"></span>
             <button type="button" class="btn-save" data-action="save" disabled>Save changes</button>
@@ -305,24 +321,20 @@
       }[c]));
     }
 
-    /** Read the current input values of an entry's editable fields. */
+    /** Read the current values of an entry's editable fields, keyed by column name. */
     function readFields(entry) {
-      return {
-        givenName: entry.querySelector('.f-given').value.trim(),
-        surname: entry.querySelector('.f-surname').value.trim(),
-        phonetic: entry.querySelector('.f-phonetic').value.trim()
-      };
+      const out = {};
+      for (const f of FIELDS) out[f.key] = entry.querySelector(`.f-${f.key}`).value.trim();
+      return out;
     }
 
     /** Mark an entry dirty/clean based on whether its fields differ from the stored record. */
     function refreshDirty(entry) {
       const id = Number(entry.dataset.id);
-      const rec = recordings.find(r => r.id === id);
+      const rec = students.find(s => s.id === id);
       if (!rec) return;
       const f = readFields(entry);
-      const dirty = f.givenName !== rec.given_name ||
-                    f.surname !== rec.surname ||
-                    f.phonetic !== (rec.phonetic || '');
+      const dirty = FIELDS.some(field => f[field.key] !== (rec[field.key] || ''));
       entry.classList.toggle('unsaved', dirty);
       entry.querySelector('.btn-save').disabled = !dirty;
     }
@@ -333,26 +345,31 @@
       el.className = `status ${kind || ''}`;
     }
 
+    /** PUT expects camelCase keys; the database/columns use snake_case. */
+    function toPayload(f) {
+      return {
+        givenName: f.given_name, surname: f.surname, phonetic: f.phonetic,
+        email: f.email, programme: f.programme, department: f.department, about: f.about
+      };
+    }
+
     async function save(entry) {
       const id = Number(entry.dataset.id);
       const f = readFields(entry);
-      if (!f.givenName || !f.surname) {
+      if (!f.given_name || !f.surname) {
         setStatus(entry, 'Given name and surname are required.', 'error');
         return;
       }
-      const btn = entry.querySelector('.btn-save');
-      btn.disabled = true;
+      entry.querySelector('.btn-save').disabled = true;
       try {
-        const res = await fetch(`/api/recordings/${id}`, {
+        const res = await fetch(`/api/students/${id}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(f)
+          body: JSON.stringify(toPayload(f))
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const rec = recordings.find(r => r.id === id);
-        rec.given_name = f.givenName;
-        rec.surname = f.surname;
-        rec.phonetic = f.phonetic;
+        const rec = students.find(s => s.id === id);
+        for (const field of FIELDS) rec[field.key] = f[field.key];
         setStatus(entry, 'Saved.', 'ok');
         refreshDirty(entry);
       } catch (err) {
@@ -363,13 +380,13 @@
 
     async function remove(entry) {
       const id = Number(entry.dataset.id);
-      const rec = recordings.find(r => r.id === id);
-      const who = rec ? `${rec.given_name} ${rec.surname}` : `recording ${id}`;
-      if (!confirm(`Delete the recording for ${who}? This removes the audio file and cannot be undone.`)) return;
+      const rec = students.find(s => s.id === id);
+      const who = rec ? `${rec.given_name} ${rec.surname}` : `student ${id}`;
+      if (!confirm(`Delete the record for ${who}? This also removes any recording, and cannot be undone.`)) return;
       try {
-        const res = await fetch(`/api/recordings/${id}`, { method: 'DELETE' });
+        const res = await fetch(`/api/students/${id}`, { method: 'DELETE' });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        recordings = recordings.filter(r => r.id !== id);
+        students = students.filter(s => s.id !== id);
         render();
       } catch (err) {
         setStatus(entry, 'Delete failed — try reloading the page.', 'error');
@@ -380,10 +397,9 @@
       const q = document.getElementById('search').value.toLowerCase().trim();
       for (const entry of document.querySelectorAll('.entry')) {
         const f = readFields(entry);
-        const match = !q ||
-          f.surname.toLowerCase().includes(q) ||
-          f.givenName.toLowerCase().includes(q);
-        entry.style.display = match ? '' : 'none';
+        const haystack = [f.given_name, f.surname, f.email, f.programme, f.department]
+          .join(' ').toLowerCase();
+        entry.style.display = (!q || haystack.includes(q)) ? '' : 'none';
       }
     }
 
@@ -396,7 +412,7 @@
       if (btn.dataset.action === 'delete') remove(entry);
     });
     list.addEventListener('input', e => {
-      if (!e.target.matches('input[type="text"]')) return;
+      if (!e.target.matches('input[type="text"], textarea')) return;
       refreshDirty(e.target.closest('.entry'));
     });
     document.getElementById('search').addEventListener('input', applySearch);
