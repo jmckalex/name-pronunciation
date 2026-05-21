@@ -119,6 +119,25 @@
     .entry:hover { background: var(--hover); }
     .entry:last-child { border-bottom: none; }
 
+    .r-avatar {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      border: 1px solid var(--rule);
+      background-color: var(--paper-warm);
+      background-size: cover;
+      background-position: center;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--sans);
+      font-size: 0.82em;
+      font-weight: 500;
+      color: var(--ink-faint);
+      letter-spacing: 0.02em;
+    }
+
     .name {
       flex: 1;
       min-width: 0;
@@ -230,6 +249,9 @@
           <div class="letter-header">${letter}</div>
           ${groups[letter].map(r => `
             <div class="entry">
+              ${r.photo
+                ? `<div class="r-avatar" style="background-image:url('/photos/${encodeURIComponent(r.photo)}')"></div>`
+                : `<div class="r-avatar">${escapeHtml(((r.given_name[0] || '') + (r.surname[0] || '')).toUpperCase())}</div>`}
               <div class="name">
                 <span class="surname">${escapeHtml(r.surname)}</span>,
                 <span class="given">${escapeHtml(r.given_name)}</span>
