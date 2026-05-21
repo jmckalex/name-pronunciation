@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Your Name — Graduation</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/vendor/quill/quill.snow.css">
+  <style>
+    :root {
+      --ink: #1a1814;
+      --ink-soft: #4a463e;
+      --ink-faint: #8a857a;
+      --paper: #faf8f3;
+      --paper-warm: #f3eee2;
+      --rule: #d9d2c1;
+      --accent: #8a3324;
+      --accent-soft: #b8553e;
+      --success: #4a6741;
+      --error: #8a3324;
+      --serif: "Crimson Pro", Georgia, "Times New Roman", serif;
+      --sans: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: var(--serif);
+      font-size: 19px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .container {
+      max-width: 620px;
+      margin: 0 auto;
+      padding: 3em 1.5em 4em;
+    }
+
+    .eyebrow {
+      font-family: var(--sans);
+      font-size: 0.7em;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--ink-faint);
+      margin-bottom: 1em;
+    }
+
+    h1 {
+      font-family: var(--serif);
+      font-weight: 500;
+      font-size: 2.4em;
+      line-height: 1.1;
+      margin: 0 0 0.4em 0;
+      letter-spacing: -0.01em;
+    }
+    h1 em { font-style: italic; color: var(--accent); }
+
+    .lede {
+      font-size: 1.1em;
+      color: var(--ink-soft);
+      margin-bottom: 2.4em;
+      font-style: italic;
+    }
+
+    section { margin-bottom: 2.4em; }
+
+    .section-number {
+      font-family: var(--sans);
+      font-size: 0.7em;
+      letter-spacing: 0.16em;
+      color: var(--accent);
+      font-weight: 600;
+      display: inline-block;
+      margin-right: 0.5em;
+    }
+
+    .section-title {
+      font-family: var(--serif);
+      font-weight: 500;
+      font-size: 1.2em;
+      margin: 0 0 1em 0;
+      padding-bottom: 0.4em;
+      border-bottom: 1px solid var(--rule);
+    }
+
+    label {
+      display: block;
+      font-family: var(--sans);
+      font-size: 0.78em;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-soft);
+      margin: 1.2em 0 0.4em;
+      font-weight: 500;
+    }
+    label:first-child { margin-top: 0; }
+
+    input[type="text"], select {
+      width: 100%;
+      padding: 0.7em 0.8em;
+      font-family: var(--serif);
+      font-size: 1em;
+      background: var(--paper);
+      color: var(--ink);
+      border: 1px solid var(--rule);
+      border-radius: 2px;
+      transition: border-color 0.15s ease;
+    }
+    input[type="text"]:focus, select:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+    select { font-family: var(--sans); font-size: 0.92em; cursor: pointer; }
+
+    .hint {
+      font-size: 0.88em;
+      color: var(--ink-faint);
+      font-style: italic;
+      margin-top: 0.4em;
+    }
+
+    .record-panel {
+      background: var(--paper-warm);
+      border: 1px solid var(--rule);
+      border-radius: 3px;
+      padding: 1.6em 1.4em;
+      text-align: center;
+    }
+
+    .level-meter {
+      width: 100%;
+      height: 8px;
+      background: rgba(0,0,0,0.06);
+      border-radius: 4px;
+      overflow: hidden;
+      margin: 0 0 1.2em 0;
+    }
+    .level-meter-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(to right, var(--success), var(--accent-soft) 70%, var(--accent));
+      transition: width 0.05s linear;
+      border-radius: 4px;
+    }
+    .level-meter.idle .level-meter-bar { background: var(--ink-faint); opacity: 0.3; }
+
+    button {
+      font-family: var(--sans);
+      font-size: 0.92em;
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      padding: 0.8em 1.6em;
+      border: 1px solid transparent;
+      border-radius: 2px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      margin: 0.3em;
+    }
+
+    .btn-record { background: var(--accent); color: var(--paper); border-color: var(--accent); }
+    .btn-record:hover:not(:disabled) { background: #6e2719; border-color: #6e2719; }
+    .btn-record.recording {
+      background: var(--ink);
+      border-color: var(--ink);
+      animation: pulse 1.6s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(138, 51, 36, 0.4); }
+      50% { box-shadow: 0 0 0 10px rgba(138, 51, 36, 0); }
+    }
+
+    .btn-stop { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+    .btn-stop:hover:not(:disabled) { background: var(--ink-soft); border-color: var(--ink-soft); }
+
+    .btn-submit {
+      background: var(--success);
+      color: var(--paper);
+      border-color: var(--success);
+      font-size: 1em;
+      padding: 0.9em 2em;
+    }
+    .btn-submit:hover:not(:disabled) { background: #3a5132; border-color: #3a5132; }
+
+    button:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    .status {
+      margin-top: 1em;
+      font-family: var(--serif);
+      font-style: italic;
+      color: var(--ink-soft);
+      min-height: 1.4em;
+      font-size: 0.95em;
+    }
+    .status.error { color: var(--error); font-style: normal; }
+
+    audio {
+      display: block;
+      width: 100%;
+      margin: 1.2em 0 0;
+      filter: sepia(8%) saturate(0.9);
+    }
+
+    /* Photo upload */
+    .photo-row {
+      display: flex;
+      align-items: center;
+      gap: 1.4em;
+      margin-top: 0.4em;
+    }
+    .avatar {
+      width: 96px;
+      height: 96px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 1px solid var(--rule);
+      background: var(--paper-warm);
+      flex-shrink: 0;
+    }
+    .avatar.placeholder {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--sans);
+      font-size: 0.7em;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-faint);
+      text-align: center;
+    }
+    input[type="file"] { font-family: var(--sans); font-size: 0.85em; }
+
+    /* Quill editor — themed to sit with the serif page */
+    #bio-editor { background: var(--paper); }
+    .ql-toolbar.ql-snow, .ql-container.ql-snow { border-color: var(--rule); }
+    .ql-container.ql-snow { font-family: var(--serif); font-size: 1em; }
+    .ql-editor { min-height: 7em; }
+    .ql-editor.ql-blank::before {
+      font-style: italic;
+      color: var(--ink-faint);
+      font-family: var(--serif);
+    }
+
+    .save-bar { text-align: center; margin-top: 1em; }
+
+    .notice {
+      display: none;
+      padding: 1.6em 1.4em;
+      background: var(--paper-warm);
+      border-left: 3px solid var(--success);
+      margin: 1em 0;
+    }
+    .notice.error-notice { border-left-color: var(--error); }
+    .notice h2 {
+      font-family: var(--serif);
+      font-weight: 500;
+      font-size: 1.2em;
+      margin: 0 0 0.5em 0;
+      color: var(--success);
+    }
+    .notice.error-notice h2 { color: var(--error); }
+    .notice p { margin: 0 0 1em 0; color: var(--ink-soft); }
+    .btn-again { background: transparent; color: var(--ink-soft); border-color: var(--rule); }
+    .btn-again:hover { background: var(--paper); color: var(--ink); }
+
+    footer {
+      margin-top: 4em;
+      padding-top: 1.5em;
+      border-top: 1px solid var(--rule);
+      font-family: var(--sans);
+      font-size: 0.8em;
+      color: var(--ink-faint);
+      text-align: center;
+      line-height: 1.6;
+    }
+
+    @media (max-width: 480px) {
+      html, body { font-size: 17px; }
+      .container { padding: 2em 1.2em 3em; }
+      h1 { font-size: 1.9em; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <!-- Shown while the student's data is loading. -->
+    <p id="loading" class="lede">Loading your page…</p>
+
+    <!-- Shown if the link in the URL is not recognised. -->
+    <div id="invalid" class="notice error-notice">
+      <h2>This link was not recognised</h2>
+      <p>
+        The personal link you followed does not match a student record. Check
+        that you copied the whole link, or contact the graduation office to
+        have it re-sent.
+      </p>
+    </div>
+
+    <!-- The profile form. -->
+    <main id="profile" hidden>
+      <div class="eyebrow">Graduation Ceremony</div>
+      <h1>Your <em>name</em>, your page</h1>
+      <p class="lede">
+        Help us pronounce your name correctly on the day — and tell your
+        classmates a little about yourself.
+      </p>
+
+      <section>
+        <h2 class="section-title"><span class="section-number">01</span>Your name</h2>
+        <label for="given">Given name(s)</label>
+        <input type="text" id="given" autocomplete="given-name">
+
+        <label for="surname">Surname</label>
+        <input type="text" id="surname" autocomplete="family-name">
+
+        <label for="phonetic">Phonetic spelling (optional)</label>
+        <input type="text" id="phonetic" placeholder="e.g. ma-REE-ah ho-SAY gar-SEE-ah LOH-pez">
+        <div class="hint">A rough English-letter guide can help alongside the recording.</div>
+      </section>
+
+      <section>
+        <h2 class="section-title"><span class="section-number">02</span>Recording</h2>
+
+        <label for="device">Microphone</label>
+        <select id="device">
+          <option value="">System default microphone</option>
+        </select>
+        <div class="hint" id="device-hint">After your first recording, other available microphones will appear here.</div>
+
+        <p class="hint" id="existing-recording" hidden>
+          You have already recorded your name. Record again to replace it.
+        </p>
+
+        <div style="margin-top: 1.4em;">
+          <div class="level-meter idle"><div class="level-meter-bar" id="levelBar"></div></div>
+          <div class="record-panel">
+            <button id="recordBtn" class="btn-record" type="button">● Start recording</button>
+            <button id="stopBtn" class="btn-stop" type="button" disabled>■ Stop</button>
+            <div class="status" id="recordStatus">Click "Start recording", then say your name clearly.</div>
+            <audio id="playback" controls style="display:none"></audio>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2 class="section-title"><span class="section-number">03</span>Photo (optional)</h2>
+        <div class="hint" style="margin-bottom: 0.8em;">
+          A head-and-shoulders photo helps the reader and your classmates put a
+          face to your name. JPEG, PNG or WebP, up to 5&nbsp;MB.
+        </div>
+        <div class="photo-row">
+          <img id="avatar" class="avatar placeholder" alt="" hidden>
+          <div id="avatar-empty" class="avatar placeholder">No photo</div>
+          <div>
+            <input type="file" id="photo" accept="image/jpeg,image/png,image/webp">
+            <div class="status" id="photoStatus"></div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2 class="section-title"><span class="section-number">04</span>About you (optional)</h2>
+        <div class="hint" style="margin-bottom: 0.8em;">
+          A sentence or two — your programme, where you are from, what is next.
+        </div>
+        <div id="bio-editor"></div>
+      </section>
+
+      <div class="save-bar">
+        <button id="saveBtn" class="btn-submit" type="button">Save my page</button>
+        <div class="status" id="saveStatus"></div>
+      </div>
+    </main>
+
+    <!-- Shown after a successful save. -->
+    <div id="success" class="notice">
+      <h2>Saved</h2>
+      <p>
+        Thank you — your details have been saved. You can return to this same
+        link at any time before the ceremony to make changes.
+      </p>
+      <button class="btn-again" type="button" onclick="window.location.reload()">Make further changes</button>
+    </div>
+
+    <footer>
+      Name Pronunciation · Graduation Ceremony
+    </footer>
+  </div>
+
+  <script src="/vendor/quill/quill.js"></script>
+  <script>
+    // === The student's secret token, taken from the /s/<token> URL ===========
+    const tokenMatch = window.location.pathname.match(/^\/s\/([^/]+)\/?$/);
+    const token = tokenMatch ? decodeURIComponent(tokenMatch[1]) : null;
+
+    // === DOM =================================================================
+    const loadingEl = document.getElementById('loading');
+    const invalidEl = document.getElementById('invalid');
+    const profileEl = document.getElementById('profile');
+    const successEl = document.getElementById('success');
+
+    const givenEl = document.getElementById('given');
+    const surnameEl = document.getElementById('surname');
+    const phoneticEl = document.getElementById('phonetic');
+
+    const deviceSelect = document.getElementById('device');
+    const existingRecordingEl = document.getElementById('existing-recording');
+    const recordBtn = document.getElementById('recordBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const recordStatus = document.getElementById('recordStatus');
+    const playback = document.getElementById('playback');
+    const levelBar = document.getElementById('levelBar');
+    const levelMeter = document.querySelector('.level-meter');
+
+    const photoInput = document.getElementById('photo');
+    const photoStatus = document.getElementById('photoStatus');
+    const avatarImg = document.getElementById('avatar');
+    const avatarEmpty = document.getElementById('avatar-empty');
+
+    const saveBtn = document.getElementById('saveBtn');
+    const saveStatus = document.getElementById('saveStatus');
+
+    // === State ===============================================================
+    let mediaRecorder = null;
+    let chunks = [];
+    let trimmedAudioBlob = null;   // a freshly recorded clip, if any
+    let selectedPhoto = null;      // a freshly chosen photo file, if any
+    let audioContext = null;
+    let analyser = null;
+    let levelMeterRaf = null;
+    let quill = null;
+
+    // === Rich-text bio editor ================================================
+    quill = new Quill('#bio-editor', {
+      theme: 'snow',
+      placeholder: 'A sentence or two about yourself…',
+      modules: {
+        // The toolbar is restricted to the formats the server's sanitiser
+        // allows — anything else would simply be stripped on save.
+        toolbar: [
+          ['bold', 'italic', 'underline', 'strike'],
+          [{ list: 'ordered' }, { list: 'bullet' }],
+          ['blockquote', 'link'],
+          ['clean']
+        ]
+      }
+    });
+
+    // === Load the student's current data =====================================
+    async function loadProfile() {
+      if (!token) {
+        loadingEl.hidden = true;
+        invalidEl.style.display = 'block';
+        return;
+      }
+      try {
+        const res = await fetch('/api/me/' + encodeURIComponent(token));
+        if (!res.ok) throw new Error('not found');
+        const data = await res.json();
+
+        givenEl.value = data.given_name || '';
+        surnameEl.value = data.surname || '';
+        phoneticEl.value = data.phonetic || '';
+
+        if (data.recording_filename) {
+          existingRecordingEl.hidden = false;
+          playback.src = '/recordings/' + encodeURIComponent(data.recording_filename);
+          playback.style.display = 'block';
+          recordStatus.textContent = 'Your saved recording is below. Record again to replace it.';
+        }
+
+        if (data.photo) {
+          avatarImg.src = '/photos/' + encodeURIComponent(data.photo);
+          avatarImg.classList.remove('placeholder');
+          avatarImg.hidden = false;
+          avatarEmpty.hidden = true;
+        }
+
+        if (data.about) {
+          // The stored bio was sanitised server-side, so it is safe to load.
+          quill.clipboard.dangerouslyPasteHTML(data.about);
+        }
+
+        loadingEl.hidden = true;
+        profileEl.hidden = false;
+      } catch (err) {
+        loadingEl.hidden = true;
+        invalidEl.style.display = 'block';
+      }
+    }
+
+    // === Microphone device picker ===========================================
+    // iOS abstracts microphone selection at the OS level, so the picker is
+    // hidden there; on desktop it is populated after the first getUserMedia.
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+                  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (isIOS) {
+      document.querySelector('label[for="device"]').style.display = 'none';
+      deviceSelect.style.display = 'none';
+      document.getElementById('device-hint').style.display = 'none';
+    }
+
+    let devicesPopulated = false;
+    async function populateDevicesFromCurrentStream() {
+      if (isIOS || devicesPopulated) return;
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const mics = devices.filter(d => d.kind === 'audioinput');
+        if (mics.length === 0) return;
+        const currentSelection = deviceSelect.value;
+        deviceSelect.innerHTML = '';
+        mics.forEach((mic, i) => {
+          const opt = document.createElement('option');
+          opt.value = mic.deviceId;
+          opt.textContent = mic.label || `Microphone ${i + 1}`;
+          deviceSelect.appendChild(opt);
+        });
+        if (currentSelection) deviceSelect.value = currentSelection;
+        devicesPopulated = true;
+      } catch (err) {
+        console.warn('Could not enumerate devices:', err);
+      }
+    }
+
+    // === Level meter =========================================================
+    function startLevelMeter(stream) {
+      audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      const source = audioContext.createMediaStreamSource(stream);
+      analyser = audioContext.createAnalyser();
+      analyser.fftSize = 512;
+      source.connect(analyser);
+      const data = new Uint8Array(analyser.frequencyBinCount);
+      levelMeter.classList.remove('idle');
+      function draw() {
+        analyser.getByteTimeDomainData(data);
+        let sum = 0;
+        for (let i = 0; i < data.length; i++) {
+          const v = (data[i] - 128) / 128;
+          sum += v * v;
+        }
+        const rms = Math.sqrt(sum / data.length);
+        levelBar.style.width = Math.min(100, rms * 400) + '%';
+        levelMeterRaf = requestAnimationFrame(draw);
+      }
+      draw();
+    }
+
+    function stopLevelMeter() {
+      if (levelMeterRaf) cancelAnimationFrame(levelMeterRaf);
+      levelMeterRaf = null;
+      if (audioContext) {
+        audioContext.close().catch(() => {});
+        audioContext = null;
+      }
+      levelBar.style.width = '0%';
+      levelMeter.classList.add('idle');
+    }
+
+    // === Silence trimming ====================================================
+    // Decodes the recording, trims leading/trailing near-silence, and
+    // re-encodes the trimmed region as a small WAV.
+    async function trimSilence(blob) {
+      const arrayBuffer = await blob.arrayBuffer();
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const audioBuffer = await ctx.decodeAudioData(arrayBuffer);
+      const channel = audioBuffer.getChannelData(0);
+      const sampleRate = audioBuffer.sampleRate;
+
+      let peak = 0;
+      for (let i = 0; i < channel.length; i++) {
+        const v = Math.abs(channel[i]);
+        if (v > peak) peak = v;
+      }
+      if (peak < 0.01) { ctx.close(); return blob; }
+
+      const threshold = peak * 0.08;
+      const graceSamples = Math.floor(sampleRate * 0.1);
+      let start = 0;
+      for (let i = 0; i < channel.length; i++) {
+        if (Math.abs(channel[i]) > threshold) { start = Math.max(0, i - graceSamples); break; }
+      }
+      let end = channel.length - 1;
+      for (let i = channel.length - 1; i >= 0; i--) {
+        if (Math.abs(channel[i]) > threshold) { end = Math.min(channel.length - 1, i + graceSamples); break; }
+      }
+      if (end <= start) { ctx.close(); return blob; }
+
+      const trimmed = channel.subarray(start, end + 1);
+      const wav = encodeWAV(trimmed, sampleRate);
+      ctx.close();
+      return new Blob([wav], { type: 'audio/wav' });
+    }
+
+    // Minimal 16-bit PCM WAV encoder (mono).
+    function encodeWAV(samples, sampleRate) {
+      const buffer = new ArrayBuffer(44 + samples.length * 2);
+      const view = new DataView(buffer);
+      const writeStr = (offset, str) => {
+        for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+      };
+      writeStr(0, 'RIFF');
+      view.setUint32(4, 36 + samples.length * 2, true);
+      writeStr(8, 'WAVE');
+      writeStr(12, 'fmt ');
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, 'data');
+      view.setUint32(40, samples.length * 2, true);
+      let offset = 44;
+      for (let i = 0; i < samples.length; i++) {
+        const s = Math.max(-1, Math.min(1, samples[i]));
+        view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+        offset += 2;
+      }
+      return buffer;
+    }
+
+    // === Recording ===========================================================
+    recordBtn.addEventListener('click', async () => {
+      try {
+        const constraints = {
+          audio: deviceSelect.value ? { deviceId: { exact: deviceSelect.value } } : true
+        };
+        const stream = await navigator.mediaDevices.getUserMedia(constraints);
+        populateDevicesFromCurrentStream();
+
+        mediaRecorder = new MediaRecorder(stream);
+        chunks = [];
+        mediaRecorder.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
+        mediaRecorder.onstop = async () => {
+          stopLevelMeter();
+          stream.getTracks().forEach(t => t.stop());
+          const rawAudioBlob = new Blob(chunks, { type: 'audio/webm' });
+          recordStatus.textContent = 'Trimming silence…';
+          try {
+            trimmedAudioBlob = await trimSilence(rawAudioBlob);
+          } catch (err) {
+            console.warn('Trimming failed, using raw recording:', err);
+            trimmedAudioBlob = rawAudioBlob;
+          }
+          playback.src = URL.createObjectURL(trimmedAudioBlob);
+          playback.style.display = 'block';
+          recordStatus.textContent = 'Listen back, then save — or record again.';
+          saveBtn.disabled = false;
+        };
+
+        startLevelMeter(stream);
+        mediaRecorder.start();
+        recordBtn.classList.add('recording');
+        recordBtn.textContent = '● Recording…';
+        recordBtn.disabled = true;
+        stopBtn.disabled = false;
+        saveBtn.disabled = true;
+        playback.style.display = 'none';
+        recordStatus.classList.remove('error');
+        recordStatus.textContent = 'Recording — say your name clearly.';
+      } catch (err) {
+        recordStatus.textContent = 'Microphone unavailable: ' + (err.message || err.name);
+        recordStatus.classList.add('error');
+        console.error(err);
+      }
+    });
+
+    stopBtn.addEventListener('click', () => {
+      if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+      recordBtn.classList.remove('recording');
+      recordBtn.textContent = '● Record again';
+      recordBtn.disabled = false;
+      stopBtn.disabled = true;
+    });
+
+    // === Photo ===============================================================
+    const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+    const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
+    photoInput.addEventListener('change', () => {
+      photoStatus.classList.remove('error');
+      photoStatus.textContent = '';
+      const file = photoInput.files[0];
+      if (!file) { selectedPhoto = null; return; }
+      if (!PHOTO_TYPES.includes(file.type)) {
+        photoStatus.textContent = 'Please choose a JPEG, PNG or WebP image.';
+        photoStatus.classList.add('error');
+        photoInput.value = '';
+        selectedPhoto = null;
+        return;
+      }
+      if (file.size > PHOTO_MAX_BYTES) {
+        photoStatus.textContent = 'That image is larger than 5 MB.';
+        photoStatus.classList.add('error');
+        photoInput.value = '';
+        selectedPhoto = null;
+        return;
+      }
+      selectedPhoto = file;
+      avatarImg.src = URL.createObjectURL(file);
+      avatarImg.classList.remove('placeholder');
+      avatarImg.hidden = false;
+      avatarEmpty.hidden = true;
+    });
+
+    // === Save ================================================================
+    function setSaveStatus(message, isError) {
+      saveStatus.textContent = message;
+      saveStatus.classList.toggle('error', !!isError);
+    }
+
+    saveBtn.addEventListener('click', async () => {
+      const givenName = givenEl.value.trim();
+      const surname = surnameEl.value.trim();
+      if (!givenName || !surname) {
+        setSaveStatus('Please enter both your given name and surname.', true);
+        return;
+      }
+
+      const formData = new FormData();
+      formData.append('givenName', givenName);
+      formData.append('surname', surname);
+      formData.append('phonetic', phoneticEl.value.trim());
+
+      // getSemanticHTML produces clean standard HTML; an empty editor sends an
+      // empty string rather than Quill's placeholder "<p><br></p>".
+      const bioIsEmpty = quill.getText().trim().length === 0;
+      formData.append('about', bioIsEmpty ? '' : quill.getSemanticHTML());
+
+      if (trimmedAudioBlob) {
+        const ext = (trimmedAudioBlob.type || '').includes('wav') ? 'wav' : 'webm';
+        formData.append('audio', trimmedAudioBlob, 'recording.' + ext);
+      }
+      if (selectedPhoto) {
+        formData.append('photo', selectedPhoto, selectedPhoto.name);
+      }
+
+      saveBtn.disabled = true;
+      setSaveStatus('Saving…');
+      try {
+        const res = await fetch('/api/me/' + encodeURIComponent(token), {
+          method: 'POST',
+          body: formData
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Save failed. Please try again.');
+        profileEl.hidden = true;
+        successEl.style.display = 'block';
+        successEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } catch (err) {
+        setSaveStatus(err.message || 'Save failed. Please try again.', true);
+        saveBtn.disabled = false;
+      }
+    });
+
+    // === Go ==================================================================
+    loadProfile();
+  </script>
+</body>
+</html>
