@@ -274,6 +274,29 @@
     .btn-again { background: transparent; color: var(--ink-soft); border-color: var(--rule); }
     .btn-again:hover { background: var(--paper); color: var(--ink); }
 
+    /* Share section */
+    .share-row {
+      display: flex;
+      align-items: center;
+      gap: 1em;
+      flex-wrap: wrap;
+    }
+    .share-row .status { margin-top: 0; }
+    .btn-share {
+      background: transparent;
+      color: var(--accent);
+      border-color: var(--accent);
+      margin: 0;
+    }
+    .btn-share:hover:not(:disabled) { background: var(--accent); color: var(--paper); }
+    .share-url {
+      font-family: var(--sans);
+      font-size: 0.8em;
+      color: var(--ink-faint);
+      margin-top: 0.9em;
+      word-break: break-all;
+    }
+
     footer {
       margin-top: 4em;
       padding-top: 1.5em;
@@ -378,6 +401,21 @@
         <div id="bio-editor"></div>
       </section>
 
+      <section>
+        <h2 class="section-title"><span class="section-number">05</span>Share your page (optional)</h2>
+        <div class="hint" style="margin-bottom: 0.9em;">
+          If you wish, you can share a link to a read-only version of this page —
+          your name, recording, photo and introduction. It is yours to give out:
+          paste it into an email, or into your email signature, so others can hear
+          how to say your name. The link shows your most recently saved details.
+        </div>
+        <div class="share-row">
+          <button id="shareBtn" class="btn-share" type="button">Copy shareable link</button>
+          <span class="status" id="shareStatus"></span>
+        </div>
+        <div class="share-url" id="shareUrl" hidden></div>
+      </section>
+
       <div class="save-bar">
         <button id="saveBtn" class="btn-submit" type="button">Save my page</button>
         <div class="status" id="saveStatus"></div>
@@ -431,6 +469,11 @@
 
     const saveBtn = document.getElementById('saveBtn');
     const saveStatus = document.getElementById('saveStatus');
+
+    const shareBtn = document.getElementById('shareBtn');
+    const shareStatus = document.getElementById('shareStatus');
+    const shareUrlEl = document.getElementById('shareUrl');
+    let shareUrl = '';   // the student's read-only /p/<share_token> link
 
     // === State ===============================================================
     let mediaRecorder = null;
@@ -491,6 +534,12 @@
         if (data.about) {
           // The stored bio was sanitised server-side, so it is safe to load.
           quill.clipboard.dangerouslyPasteHTML(data.about);
+        }
+
+        if (data.share_token) {
+          shareUrl = location.origin + '/p/' + encodeURIComponent(data.share_token);
+          shareUrlEl.textContent = shareUrl;
+          shareUrlEl.hidden = false;
         }
 
         loadingEl.hidden = true;
@@ -763,6 +812,37 @@
       } catch (err) {
         setSaveStatus(err.message || 'Save failed. Please try again.', true);
         saveBtn.disabled = false;
+      }
+    });
+
+    // === Share link ==========================================================
+    // Copies the read-only /p/<share_token> link to the clipboard, as a
+    // formatted hyperlink (text/html) so it pastes into an email or signature
+    // as a clickable link, with the plain URL as a fallback for plain-text
+    // fields. The share token is a separate, read-only credential — copying
+    // this link never exposes the private edit link.
+    function setShareStatus(message, isError) {
+      shareStatus.textContent = message;
+      shareStatus.classList.toggle('error', !!isError);
+    }
+
+    shareBtn.addEventListener('click', async () => {
+      if (!shareUrl) return;
+      const html = `<a href="${shareUrl}">How to pronounce my name</a>`;
+      try {
+        if (navigator.clipboard && window.ClipboardItem) {
+          await navigator.clipboard.write([new ClipboardItem({
+            'text/html': new Blob([html], { type: 'text/html' }),
+            'text/plain': new Blob([shareUrl], { type: 'text/plain' })
+          })]);
+        } else if (navigator.clipboard) {
+          await navigator.clipboard.writeText(shareUrl);
+        } else {
+          throw new Error('clipboard unavailable');
+        }
+        setShareStatus('Copied — paste it into an email or your signature.');
+      } catch (err) {
+        setShareStatus('Could not copy automatically — the link is shown below.', true);
       }
     });
 
