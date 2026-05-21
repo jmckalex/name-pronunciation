@@ -76,6 +76,15 @@ if echo "$STAGED_FILES" | grep -qE '^recordings/'; then
   exit 1
 fi
 
+# Block anything inside photos/ from being committed (the .gitkeep aside).
+# Photos are user-submitted images of students and should never be in the repo.
+if echo "$STAGED_FILES" | grep -E '^photos/' | grep -qvE '^photos/\.gitkeep$'; then
+  echo -e "${RED}ERROR:${NC} Staging file(s) inside photos/."
+  echo "User-submitted student photos should not be committed."
+  echo "If you genuinely intend to commit (rare — e.g. fixtures), bypass with --no-verify."
+  exit 1
+fi
+
 # Warn about console.log left-behinds.
 if git diff --cached --name-only | grep -qE '\.(js|mjs|jsx)$'; then
   if git diff --cached -- '*.js' '*.mjs' '*.jsx' | grep -qE '^\+.*console\.(log|debug)\('; then

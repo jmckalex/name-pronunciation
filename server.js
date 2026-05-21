@@ -7,21 +7,25 @@ const { Readable } = require('stream');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
+const { sanitizeBio } = require('./lib/sanitize');
+const { generateToken } = require('./lib/tokens');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 const RECORDINGS_DIR = path.join(__dirname, 'recordings');
+const PHOTOS_DIR = path.join(__dirname, 'photos');
 
-// Ensure recordings directory exists
-if (!fs.existsSync(RECORDINGS_DIR)) {
-  fs.mkdirSync(RECORDINGS_DIR, { recursive: true });
+// Ensure the upload directories exist. Both hold sensitive personal data
+// (recorded voices, student photos) and are gitignored.
+for (const dir of [RECORDINGS_DIR, PHOTOS_DIR]) {
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 }
 
 // Database setup. The `students` table is the roster: one row per student,
-// whether or not they have recorded their name yet. `id` is the student ID for
-// rows loaded from a roster spreadsheet; rows created by a self-submitted
-// recording get an auto-assigned id. `recording_filename` is null until a
-// recording exists; `photo` is reserved for a future photo-upload feature.
+// whether or not they have recorded their name yet. Rows are created by a
+// roster spreadsheet import, keyed by student ID. `recording_filename` and
+// `photo` are null until the student records a name / uploads a photo via
+// their personal link; `token` is the secret carried in that per-student link.
 const db = new Database(path.join(__dirname, 'pronunciations.db'));
 db.exec(`
   CREATE TABLE IF NOT EXISTS students (
@@ -34,23 +38,101 @@ db.exec(`
     department         TEXT,
     about              TEXT,
     photo              TEXT,
+    token              TEXT,
     recording_filename TEXT,
     created_at         DATETIME DEFAULT CURRENT_TIMESTAMP
   )
 `);
 
-// Multer setup for audio uploads — store with random filename, original extension
-const storage = multer.diskStorage({
-  destination: RECORDINGS_DIR,
+// Schema migration: the `token` column was added after the first release, so
+// an existing database needs it bolted on. A unique index enforces that no two
+// students share a token (SQLite permits multiple NULLs in a unique index,
+// which is fine — the backfill below fills them in).
+const studentColumns = db.prepare('PRAGMA table_info(students)').all().map(c => c.name);
+if (!studentColumns.includes('token')) {
+  db.exec('ALTER TABLE students ADD COLUMN token TEXT');
+}
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_students_token ON students(token)');
+
+const tokenExists = db.prepare('SELECT 1 FROM students WHERE token = ?');
+
+/**
+ * Generate a secure link token guaranteed not to collide with one already in
+ * the database.
+ * @returns {string}
+ */
+function generateUniqueToken() {
+  let token;
+  do { token = generateToken(); } while (tokenExists.get(token));
+  return token;
+}
+
+// Mint tokens for any student that lacks one — every row on the first run
+// after this feature lands. New rows get a token at import time instead.
+const untokenedStudents = db.prepare('SELECT id FROM students WHERE token IS NULL').all();
+if (untokenedStudents.length > 0) {
+  const assignToken = db.prepare('UPDATE students SET token = ? WHERE id = ?');
+  const backfillTokens = db.transaction(rows => {
+    for (const r of rows) assignToken.run(generateUniqueToken(), r.id);
+  });
+  backfillTokens(untokenedStudents);
+  console.log(`Assigned secure-link tokens to ${untokenedStudents.length} student(s).`);
+}
+
+// --- File uploads from a student's profile page -----------------------------
+// One multer instance handles both the audio recording and the photo. The
+// destination directory and the file extension are chosen per field, from the
+// upload's MIME type — so a WAV recording is no longer mis-saved as `.webm`.
+// Files are stored under a random name; the user-supplied filename is ignored.
+const AUDIO_MIME_EXT = {
+  'audio/webm': 'webm',
+  'audio/ogg': 'ogg',
+  'audio/wav': 'wav',
+  'audio/wave': 'wav',
+  'audio/x-wav': 'wav',
+  'audio/mp4': 'm4a',
+  'audio/mpeg': 'mp3'
+};
+const PHOTO_MIME_EXT = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp'
+};
+
+/**
+ * The MIME-to-extension map that applies to a given upload field.
+ * @param {string} fieldname multer field name ('photo' or 'audio')
+ * @returns {Object<string,string>}
+ */
+function extMapFor(fieldname) {
+  return fieldname === 'photo' ? PHOTO_MIME_EXT : AUDIO_MIME_EXT;
+}
+
+const profileStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, file.fieldname === 'photo' ? PHOTOS_DIR : RECORDINGS_DIR);
+  },
   filename: (req, file, cb) => {
-    const id = crypto.randomBytes(8).toString('hex');
-    cb(null, `${id}.webm`);
+    // fileFilter rejects unknown MIME types first, so the lookup always hits.
+    const ext = extMapFor(file.fieldname)[file.mimetype];
+    cb(null, `${crypto.randomBytes(8).toString('hex')}.${ext}`);
   }
 });
-const upload = multer({
-  storage,
-  limits: { fileSize: 5 * 1024 * 1024 } // 5 MB cap — plenty for a name
-});
+
+// Handles a profile submission's optional audio + photo. Used as a callback
+// (profileUpload(req, res, cb)) so MIME and size errors can be turned into a
+// clean 400 rather than crashing the request.
+const profileUpload = multer({
+  storage: profileStorage,
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB per file
+  fileFilter: (req, file, cb) => {
+    if (extMapFor(file.fieldname)[file.mimetype]) return cb(null, true);
+    cb(new Error(`Unsupported ${file.fieldname === 'photo' ? 'image' : 'audio'} format.`));
+  }
+}).fields([
+  { name: 'audio', maxCount: 1 },
+  { name: 'photo', maxCount: 1 }
+]);
 
 // --- Admin authentication (HTTP Basic Auth) ---------------------------------
 // Credentials default to admin/admin but can be overridden via the environment
@@ -105,22 +187,108 @@ app.get(['/admin', '/admin.html'], requireAdmin, (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'admin.html'));
 });
 
+// A student's personal page. The token in the path is the only credential;
+// the page itself fetches the student's data from /api/me/:token. An invalid
+// token still serves the page — it then shows a "link not recognised" message.
+app.get('/s/:token', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'student.html'));
+});
+
 app.use(express.static('public'));
 app.use('/recordings', express.static(RECORDINGS_DIR));
+app.use('/photos', express.static(PHOTOS_DIR));
 app.use(express.json());
 
-// Submit a recording. This is the student-facing flow: it always creates a new
-// student row and requires an audio file. `id` is auto-assigned.
-app.post('/api/submit', upload.single('audio'), (req, res) => {
-  const { givenName, surname, phonetic } = req.body;
-  if (!givenName || !surname || !req.file) {
-    return res.status(400).json({ error: 'Missing required fields' });
+/**
+ * Delete a file from one of the upload directories, ignoring errors. A missing
+ * file counts as success — the goal is only that it is gone. `path.basename`
+ * guards against a stored value somehow containing path separators.
+ * @param {string} dir
+ * @param {string|null|undefined} filename
+ */
+function deleteFileQuietly(dir, filename) {
+  if (!filename) return;
+  try {
+    const filepath = path.join(dir, path.basename(filename));
+    if (fs.existsSync(filepath)) fs.unlinkSync(filepath);
+  } catch (_) { /* best effort */ }
+}
+
+/**
+ * Remove every file multer wrote for a request — used to clean up when a
+ * profile update is rejected after the uploads have already reached disk.
+ * @param {Object<string, Express.Multer.File[]>} [files] req.files
+ */
+function removeUploadedFiles(files) {
+  if (!files) return;
+  for (const list of Object.values(files)) {
+    for (const f of list) {
+      try { if (f.path && fs.existsSync(f.path)) fs.unlinkSync(f.path); } catch (_) { /* ignore */ }
+    }
   }
-  const stmt = db.prepare(
-    'INSERT INTO students (given_name, surname, phonetic, recording_filename) VALUES (?, ?, ?, ?)'
-  );
-  const result = stmt.run(givenName.trim(), surname.trim(), (phonetic || '').trim(), req.file.filename);
-  res.json({ success: true, id: result.lastInsertRowid });
+}
+
+// A student's own view of their roster row, addressed by their secret token.
+// The token is the credential, so no admin auth is required here.
+app.get('/api/me/:token', (req, res) => {
+  const row = db.prepare(`
+    SELECT given_name, surname, phonetic, about, photo, recording_filename
+      FROM students WHERE token = ?
+  `).get(req.params.token);
+  if (!row) {
+    return res.status(404).json({ error: 'This link was not recognised.' });
+  }
+  res.json(row);
+});
+
+// A student updates their own profile via their personal link: they may
+// correct their name, (re-)record it, upload a photo, and write a bio. The
+// token is validated before multer runs, so an invalid link never writes a
+// file. Any field may be omitted; a file already on the row is kept unless a
+// new upload replaces it. The bio is sanitised before storage (stored-XSS).
+app.post('/api/me/:token', (req, res) => {
+  const student = db.prepare('SELECT * FROM students WHERE token = ?').get(req.params.token);
+  if (!student) {
+    return res.status(404).json({ error: 'This link was not recognised.' });
+  }
+  profileUpload(req, res, (uploadErr) => {
+    if (uploadErr) {
+      removeUploadedFiles(req.files);
+      const msg = uploadErr.code === 'LIMIT_FILE_SIZE'
+        ? 'A file is too large — 5 MB maximum per file.'
+        : (uploadErr.message || 'Upload failed.');
+      return res.status(400).json({ error: msg });
+    }
+
+    const givenName = (req.body.givenName || '').trim();
+    const surname = (req.body.surname || '').trim();
+    if (!givenName || !surname) {
+      removeUploadedFiles(req.files);
+      return res.status(400).json({ error: 'Given name and surname are required.' });
+    }
+    const phonetic = (req.body.phonetic || '').trim();
+    const about = sanitizeBio(req.body.about);
+
+    const newAudio = req.files && req.files.audio && req.files.audio[0];
+    const newPhoto = req.files && req.files.photo && req.files.photo[0];
+
+    db.prepare(`
+      UPDATE students SET given_name = ?, surname = ?, phonetic = ?, about = ?
+       WHERE id = ?
+    `).run(givenName, surname, phonetic, about, student.id);
+
+    if (newAudio) {
+      db.prepare('UPDATE students SET recording_filename = ? WHERE id = ?')
+        .run(newAudio.filename, student.id);
+      deleteFileQuietly(RECORDINGS_DIR, student.recording_filename);
+    }
+    if (newPhoto) {
+      db.prepare('UPDATE students SET photo = ? WHERE id = ?')
+        .run(newPhoto.filename, student.id);
+      deleteFileQuietly(PHOTOS_DIR, student.photo);
+    }
+    res.json({ success: true });
+  });
 });
 
 // List all students, sorted by surname. Returns summary columns only — the
@@ -129,11 +297,39 @@ app.post('/api/submit', upload.single('audio'), (req, res) => {
 // can load the whole roster in one request.
 app.get('/api/students', (req, res) => {
   const rows = db.prepare(`
-    SELECT id, given_name, surname, phonetic, programme, department, recording_filename
+    SELECT id, given_name, surname, phonetic, programme, department,
+           photo, recording_filename
       FROM students
      ORDER BY surname COLLATE NOCASE, given_name COLLATE NOCASE
   `).all();
   res.json(rows);
+});
+
+// Export every student's personal profile link as a CSV (admin only), for the
+// institution to mail-merge. The app does not send email itself. Registered
+// before GET /api/students/:id so "links.csv" is not mistaken for an id.
+app.get('/api/students/links.csv', requireAdmin, (req, res) => {
+  const rows = db.prepare(`
+    SELECT id, given_name, surname, email, token
+      FROM students
+     ORDER BY surname COLLATE NOCASE, given_name COLLATE NOCASE
+  `).all();
+  const base = `${req.protocol}://${req.get('host')}`;
+  // Quote every cell, and defuse spreadsheet formula injection by prefixing a
+  // leading =, +, -, @ (or control char) with an apostrophe.
+  const csvCell = (value) => {
+    let s = String(value == null ? '' : value);
+    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+    return `"${s.replace(/"/g, '""')}"`;
+  };
+  const lines = ['student_id,given_name,surname,email,link'];
+  for (const r of rows) {
+    const link = r.token ? `${base}/s/${r.token}` : '';
+    lines.push([r.id, r.given_name, r.surname, r.email, link].map(csvCell).join(','));
+  }
+  res.set('Content-Type', 'text/csv; charset=utf-8');
+  res.set('Content-Disposition', 'attachment; filename="student-links.csv"');
+  res.send(lines.join('\r\n'));
 });
 
 // Full detail for one student (admin only) — includes the fields the summary
@@ -141,7 +337,7 @@ app.get('/api/students', (req, res) => {
 app.get('/api/students/:id', requireAdmin, (req, res) => {
   const row = db.prepare(`
     SELECT id, given_name, surname, phonetic, email, programme,
-           department, about, photo, recording_filename, created_at
+           department, about, photo, token, recording_filename, created_at
       FROM students WHERE id = ?
   `).get(req.params.id);
   if (!row) {
@@ -169,20 +365,20 @@ app.put('/api/students/:id', requireAdmin, (req, res) => {
            programme = ?, department = ?, about = ?
      WHERE id = ?
   `).run(givenName.trim(), surname.trim(), str(phonetic), str(email),
-         str(programme), str(department), str(about), req.params.id);
+         str(programme), str(department), sanitizeBio(about), req.params.id);
   res.json({ success: true });
 });
 
 // Delete a student (admin only — for cleanup / bad submissions). Removes the
-// associated recording file, if any.
+// associated recording and photo files, if any.
 app.delete('/api/students/:id', requireAdmin, (req, res) => {
-  const row = db.prepare('SELECT recording_filename FROM students WHERE id = ?').get(req.params.id);
+  const row = db.prepare(
+    'SELECT recording_filename, photo FROM students WHERE id = ?'
+  ).get(req.params.id);
   if (row) {
-    if (row.recording_filename) {
-      const filepath = path.join(RECORDINGS_DIR, row.recording_filename);
-      if (fs.existsSync(filepath)) fs.unlinkSync(filepath);
-    }
     db.prepare('DELETE FROM students WHERE id = ?').run(req.params.id);
+    deleteFileQuietly(RECORDINGS_DIR, row.recording_filename);
+    deleteFileQuietly(PHOTOS_DIR, row.photo);
   }
   res.json({ success: true });
 });
@@ -201,27 +397,25 @@ app.post('/api/students/bulk-delete', requireAdmin, (req, res) => {
   if (cleanIds.length === 0) {
     return res.status(400).json({ error: 'No valid student IDs provided' });
   }
-  const selectFile = db.prepare('SELECT recording_filename FROM students WHERE id = ?');
+  const selectFiles = db.prepare('SELECT recording_filename, photo FROM students WHERE id = ?');
   const deleteRow = db.prepare('DELETE FROM students WHERE id = ?');
-  const files = [];
+  const recordings = [];
+  const photos = [];
   const removeAll = db.transaction(list => {
     let deleted = 0;
     for (const id of list) {
-      const row = selectFile.get(id);
+      const row = selectFiles.get(id);
       if (!row) continue;
-      if (row.recording_filename) files.push(row.recording_filename);
+      if (row.recording_filename) recordings.push(row.recording_filename);
+      if (row.photo) photos.push(row.photo);
       deleteRow.run(id);
       deleted++;
     }
     return deleted;
   });
   const deleted = removeAll(cleanIds);
-  for (const name of files) {
-    const filepath = path.join(RECORDINGS_DIR, name);
-    if (fs.existsSync(filepath)) {
-      try { fs.unlinkSync(filepath); } catch (err) { /* row already gone; leave orphan */ }
-    }
-  }
+  for (const name of recordings) deleteFileQuietly(RECORDINGS_DIR, name);
+  for (const name of photos) deleteFileQuietly(PHOTOS_DIR, name);
   res.json({ success: true, deleted });
 });
 
@@ -288,8 +482,8 @@ function cellToString(value) {
 // Prepared statements for the upsert.
 const findStudent = db.prepare('SELECT id FROM students WHERE id = ?');
 const insertStudent = db.prepare(`
-  INSERT INTO students (id, given_name, surname, phonetic, email, programme, department, about, photo)
-  VALUES (@id, @given_name, @surname, @phonetic, @email, @programme, @department, @about, @photo)
+  INSERT INTO students (id, given_name, surname, phonetic, email, programme, department, about, photo, token)
+  VALUES (@id, @given_name, @surname, @phonetic, @email, @programme, @department, @about, @photo, @token)
 `);
 
 /**
@@ -301,7 +495,7 @@ const insertStudent = db.prepare(`
  */
 function upsertStudent(rec) {
   if (!findStudent.get(rec.id)) {
-    const params = { id: rec.id };
+    const params = { id: rec.id, token: generateUniqueToken() };
     for (const col of IMPORTABLE_COLUMNS) params[col] = rec[col] || null;
     insertStudent.run(params);
     return 'inserted';
@@ -368,6 +562,11 @@ async function importRoster(buffer, isCsv) {
     }
     if (Object.values(rec).every(v => !v)) continue; // blank row
 
+    // A roster sheet may carry an `about` column; treat it as untrusted and
+    // sanitise it now, so the stored value is consistent with bios authored
+    // in the rich-text editor.
+    if (rec.about) rec.about = sanitizeBio(rec.about);
+
     if (!/^\d+$/.test(rec.id)) {
       skipped.push({ row: r, reason: `student ID is not a whole number ("${rec.id}")` });
       continue;
@@ -425,7 +624,8 @@ app.post('/api/import', requireAdmin, (req, res) => {
 
 app.listen(PORT, '127.0.0.1', () => {
   console.log(`Server running on http://localhost:${PORT}`);
-  console.log(`  Student page:  http://localhost:${PORT}/`);
+  console.log(`  Landing page:  http://localhost:${PORT}/`);
+  console.log(`  Student page:  http://localhost:${PORT}/s/<token>`);
   console.log(`  Reader page:   http://localhost:${PORT}/reader.html`);
   console.log(`  Admin page:    http://localhost:${PORT}/admin.html`);
 });
