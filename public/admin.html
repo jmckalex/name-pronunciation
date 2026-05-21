@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pronunciation Guide — Admin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --ink: #1a1814;
+      --ink-soft: #4a463e;
+      --ink-faint: #8a857a;
+      --paper: #faf8f3;
+      --paper-warm: #f3eee2;
+      --rule: #d9d2c1;
+      --accent: #8a3324;
+      --accent-soft: #b8553e;
+      --hover: #efe9d8;
+      --ok: #3d6b3d;
+      --serif: "Crimson Pro", Georgia, "Times New Roman", serif;
+      --sans: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: var(--serif);
+      font-size: 19px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .container {
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 3em 1.5em 4em;
+    }
+
+    .eyebrow {
+      font-family: var(--sans);
+      font-size: 0.7em;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--ink-faint);
+      margin-bottom: 1em;
+    }
+
+    h1 {
+      font-family: var(--serif);
+      font-weight: 500;
+      font-size: 2.4em;
+      line-height: 1.1;
+      margin: 0 0 0.4em 0;
+      letter-spacing: -0.01em;
+    }
+    h1 em { font-style: italic; color: var(--accent); }
+
+    .lede {
+      font-size: 1.05em;
+      color: var(--ink-soft);
+      margin-bottom: 2em;
+      font-style: italic;
+    }
+
+    .count {
+      font-family: var(--sans);
+      font-size: 0.78em;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-faint);
+      margin-bottom: 0.8em;
+    }
+
+    .search {
+      width: 100%;
+      padding: 0.8em 1em;
+      font-family: var(--serif);
+      font-size: 1.05em;
+      background: var(--paper);
+      color: var(--ink);
+      border: 1px solid var(--rule);
+      border-radius: 2px;
+      margin-bottom: 2.4em;
+      transition: border-color 0.15s ease;
+    }
+    .search:focus { outline: none; border-color: var(--accent); }
+    .search::placeholder { color: var(--ink-faint); font-style: italic; }
+
+    .entry {
+      border: 1px solid var(--rule);
+      border-radius: 3px;
+      background: var(--paper-warm);
+      padding: 1.2em 1.4em;
+      margin-bottom: 1.2em;
+    }
+    .entry.unsaved { border-color: var(--accent-soft); }
+
+    .entry-meta {
+      font-family: var(--sans);
+      font-size: 0.72em;
+      letter-spacing: 0.04em;
+      color: var(--ink-faint);
+      margin-bottom: 0.9em;
+      display: flex;
+      justify-content: space-between;
+      gap: 1em;
+      flex-wrap: wrap;
+    }
+
+    .fields {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.8em 1em;
+      margin-bottom: 1em;
+    }
+    .field.phonetic-field { grid-column: 1 / -1; }
+
+    label {
+      display: block;
+      font-family: var(--sans);
+      font-size: 0.68em;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--ink-faint);
+      margin-bottom: 0.3em;
+    }
+
+    input[type="text"] {
+      width: 100%;
+      padding: 0.55em 0.7em;
+      font-family: var(--serif);
+      font-size: 1em;
+      background: var(--paper);
+      color: var(--ink);
+      border: 1px solid var(--rule);
+      border-radius: 2px;
+      transition: border-color 0.15s ease;
+    }
+    input[type="text"]:focus { outline: none; border-color: var(--accent); }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 1em;
+      flex-wrap: wrap;
+    }
+
+    audio {
+      height: 36px;
+      filter: sepia(8%) saturate(0.9);
+    }
+
+    .spacer { flex: 1; }
+
+    button {
+      font-family: var(--sans);
+      font-size: 0.8em;
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      padding: 0.55em 1.1em;
+      border-radius: 2px;
+      cursor: pointer;
+      transition: background 0.12s ease, opacity 0.12s ease;
+    }
+    .btn-save {
+      background: var(--accent);
+      color: var(--paper);
+      border: 1px solid var(--accent);
+    }
+    .btn-save:hover:not(:disabled) { background: var(--accent-soft); }
+    .btn-save:disabled { opacity: 0.4; cursor: default; }
+    .btn-delete {
+      background: transparent;
+      color: var(--accent);
+      border: 1px solid var(--rule);
+    }
+    .btn-delete:hover { background: var(--hover); border-color: var(--accent); }
+
+    .status {
+      font-family: var(--sans);
+      font-size: 0.78em;
+      min-height: 1em;
+    }
+    .status.ok { color: var(--ok); }
+    .status.error { color: var(--accent); }
+
+    .empty, .notice {
+      text-align: center;
+      color: var(--ink-faint);
+      padding: 3em 1em;
+      font-style: italic;
+      font-size: 1.05em;
+    }
+    .notice.error { color: var(--accent); }
+
+    footer {
+      margin-top: 4em;
+      padding-top: 1.5em;
+      border-top: 1px solid var(--rule);
+      font-family: var(--sans);
+      font-size: 0.78em;
+      color: var(--ink-faint);
+      text-align: center;
+    }
+
+    @media (max-width: 600px) {
+      html, body { font-size: 17px; }
+      .container { padding: 2em 1.2em 3em; }
+      h1 { font-size: 1.9em; }
+      .fields { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="eyebrow">Administration</div>
+    <h1>Recordings <em>Admin</em></h1>
+    <p class="lede">Review, correct, and remove submitted recordings. Edits to a name take effect immediately on the reader's page.</p>
+
+    <div class="count" id="count">Loading…</div>
+    <input type="text" class="search" id="search" placeholder="Search by surname or given name…">
+    <div id="list"></div>
+
+    <footer>
+      Recordings hold personal data. Delete them shortly after the ceremony.
+    </footer>
+  </div>
+
+  <script>
+    let recordings = [];
+
+    async function load() {
+      const list = document.getElementById('list');
+      try {
+        const res = await fetch('/api/recordings');
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        recordings = await res.json();
+      } catch (err) {
+        list.innerHTML = '<div class="notice error">Could not load recordings. Try reloading the page.</div>';
+        document.getElementById('count').textContent = '';
+        return;
+      }
+      render();
+    }
+
+    function render() {
+      const list = document.getElementById('list');
+      const count = document.getElementById('count');
+      count.textContent = `${recordings.length} recording${recordings.length === 1 ? '' : 's'}`;
+
+      if (recordings.length === 0) {
+        list.innerHTML = '<div class="empty">No recordings yet.</div>';
+        return;
+      }
+      list.innerHTML = recordings.map(entryHtml).join('');
+      applySearch();
+    }
+
+    function entryHtml(r) {
+      let submitted = '—';
+      if (r.created_at) {
+        const d = new Date(r.created_at.replace(' ', 'T') + 'Z');
+        if (!isNaN(d)) submitted = d.toLocaleString();
+      }
+      return `
+        <div class="entry" data-id="${r.id}">
+          <div class="entry-meta">
+            <span>ID ${r.id} · ${escapeHtml(r.filename)}</span>
+            <span>Submitted ${escapeHtml(submitted)}</span>
+          </div>
+          <div class="fields">
+            <div class="field">
+              <label>Given name</label>
+              <input type="text" class="f-given" value="${escapeHtml(r.given_name)}">
+            </div>
+            <div class="field">
+              <label>Surname</label>
+              <input type="text" class="f-surname" value="${escapeHtml(r.surname)}">
+            </div>
+            <div class="field phonetic-field">
+              <label>Phonetic spelling (optional)</label>
+              <input type="text" class="f-phonetic" value="${escapeHtml(r.phonetic || '')}">
+            </div>
+          </div>
+          <div class="controls">
+            <audio controls preload="metadata" src="/recordings/${encodeURIComponent(r.filename)}"></audio>
+            <span class="spacer"></span>
+            <span class="status" aria-live="polite"></span>
+            <button type="button" class="btn-save" data-action="save" disabled>Save changes</button>
+            <button type="button" class="btn-delete" data-action="delete">Delete</button>
+          </div>
+        </div>`;
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    /** Read the current input values of an entry's editable fields. */
+    function readFields(entry) {
+      return {
+        givenName: entry.querySelector('.f-given').value.trim(),
+        surname: entry.querySelector('.f-surname').value.trim(),
+        phonetic: entry.querySelector('.f-phonetic').value.trim()
+      };
+    }
+
+    /** Mark an entry dirty/clean based on whether its fields differ from the stored record. */
+    function refreshDirty(entry) {
+      const id = Number(entry.dataset.id);
+      const rec = recordings.find(r => r.id === id);
+      if (!rec) return;
+      const f = readFields(entry);
+      const dirty = f.givenName !== rec.given_name ||
+                    f.surname !== rec.surname ||
+                    f.phonetic !== (rec.phonetic || '');
+      entry.classList.toggle('unsaved', dirty);
+      entry.querySelector('.btn-save').disabled = !dirty;
+    }
+
+    function setStatus(entry, message, kind) {
+      const el = entry.querySelector('.status');
+      el.textContent = message;
+      el.className = `status ${kind || ''}`;
+    }
+
+    async function save(entry) {
+      const id = Number(entry.dataset.id);
+      const f = readFields(entry);
+      if (!f.givenName || !f.surname) {
+        setStatus(entry, 'Given name and surname are required.', 'error');
+        return;
+      }
+      const btn = entry.querySelector('.btn-save');
+      btn.disabled = true;
+      try {
+        const res = await fetch(`/api/recordings/${id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(f)
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const rec = recordings.find(r => r.id === id);
+        rec.given_name = f.givenName;
+        rec.surname = f.surname;
+        rec.phonetic = f.phonetic;
+        setStatus(entry, 'Saved.', 'ok');
+        refreshDirty(entry);
+      } catch (err) {
+        setStatus(entry, 'Save failed — try reloading the page.', 'error');
+        refreshDirty(entry);
+      }
+    }
+
+    async function remove(entry) {
+      const id = Number(entry.dataset.id);
+      const rec = recordings.find(r => r.id === id);
+      const who = rec ? `${rec.given_name} ${rec.surname}` : `recording ${id}`;
+      if (!confirm(`Delete the recording for ${who}? This removes the audio file and cannot be undone.`)) return;
+      try {
+        const res = await fetch(`/api/recordings/${id}`, { method: 'DELETE' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        recordings = recordings.filter(r => r.id !== id);
+        render();
+      } catch (err) {
+        setStatus(entry, 'Delete failed — try reloading the page.', 'error');
+      }
+    }
+
+    function applySearch() {
+      const q = document.getElementById('search').value.toLowerCase().trim();
+      for (const entry of document.querySelectorAll('.entry')) {
+        const f = readFields(entry);
+        const match = !q ||
+          f.surname.toLowerCase().includes(q) ||
+          f.givenName.toLowerCase().includes(q);
+        entry.style.display = match ? '' : 'none';
+      }
+    }
+
+    const list = document.getElementById('list');
+    list.addEventListener('click', e => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const entry = btn.closest('.entry');
+      if (btn.dataset.action === 'save') save(entry);
+      if (btn.dataset.action === 'delete') remove(entry);
+    });
+    list.addEventListener('input', e => {
+      if (!e.target.matches('input[type="text"]')) return;
+      refreshDirty(e.target.closest('.entry'));
+    });
+    document.getElementById('search').addEventListener('input', applySearch);
+
+    load();
+  </script>
+</body>
+</html>

@@ -41,6 +41,59 @@ const upload = multer({
   limits: { fileSize: 5 * 1024 * 1024 } // 5 MB cap — plenty for a name
 });
 
+// --- Admin authentication (HTTP Basic Auth) ---------------------------------
+// Credentials default to admin/admin but can be overridden via the environment
+// (ADMIN_USER / ADMIN_PASS) without touching code. This is deliberately simple;
+// see README "Future work" for a stronger access-control model.
+const ADMIN_USER = process.env.ADMIN_USER || 'admin';
+const ADMIN_PASS = process.env.ADMIN_PASS || 'admin';
+
+/**
+ * Constant-time string equality, to avoid leaking secrets through the timing
+ * of an ordinary `===` comparison.
+ * @param {string} a
+ * @param {string} b
+ * @returns {boolean} true if the strings are byte-for-byte equal.
+ */
+function safeEqual(a, b) {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+/**
+ * Express middleware enforcing HTTP Basic Auth on admin-only routes. When
+ * credentials are absent or wrong it responds 401 with a WWW-Authenticate
+ * challenge, which prompts the browser's native login dialog.
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ * @param {import('express').NextFunction} next
+ */
+function requireAdmin(req, res, next) {
+  const header = req.headers.authorization || '';
+  const [scheme, encoded] = header.split(' ');
+  if (scheme === 'Basic' && encoded) {
+    const decoded = Buffer.from(encoded, 'base64').toString('utf8');
+    const sep = decoded.indexOf(':');
+    if (sep !== -1) {
+      const user = decoded.slice(0, sep);
+      const pass = decoded.slice(sep + 1);
+      if (safeEqual(user, ADMIN_USER) && safeEqual(pass, ADMIN_PASS)) {
+        return next();
+      }
+    }
+  }
+  res.set('WWW-Authenticate', 'Basic realm="Name Pronunciation Admin", charset="UTF-8"');
+  return res.status(401).send('Authentication required.');
+}
+
+// Serve the admin page only to authenticated admins. Registered before the
+// static middleware so it takes precedence over an unprotected public/admin.html.
+app.get(['/admin', '/admin.html'], requireAdmin, (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'admin.html'));
+});
+
 app.use(express.static('public'));
 app.use('/recordings', express.static(RECORDINGS_DIR));
 app.use(express.json());
@@ -66,8 +119,27 @@ app.get('/api/recordings', (req, res) => {
   res.json(rows);
 });
 
-// Delete a recording (for cleanup / bad submissions)
-app.delete('/api/recordings/:id', (req, res) => {
+// Update a recording's metadata (admin only). The audio file itself is not
+// editable here — only the submitted name fields.
+app.put('/api/recordings/:id', requireAdmin, (req, res) => {
+  const { givenName, surname, phonetic } = req.body;
+  if (typeof givenName !== 'string' || typeof surname !== 'string' ||
+      !givenName.trim() || !surname.trim()) {
+    return res.status(400).json({ error: 'Given name and surname are required' });
+  }
+  const row = db.prepare('SELECT id FROM recordings WHERE id = ?').get(req.params.id);
+  if (!row) {
+    return res.status(404).json({ error: 'Recording not found' });
+  }
+  const cleanPhonetic = typeof phonetic === 'string' ? phonetic.trim() : '';
+  db.prepare(
+    'UPDATE recordings SET given_name = ?, surname = ?, phonetic = ? WHERE id = ?'
+  ).run(givenName.trim(), surname.trim(), cleanPhonetic, req.params.id);
+  res.json({ success: true });
+});
+
+// Delete a recording (admin only — for cleanup / bad submissions)
+app.delete('/api/recordings/:id', requireAdmin, (req, res) => {
   const row = db.prepare('SELECT filename FROM recordings WHERE id = ?').get(req.params.id);
   if (row) {
     const filepath = path.join(RECORDINGS_DIR, row.filename);
