@@ -4,7 +4,7 @@ This file is read by Claude Code at the start of every session. It establishes t
 
 ## Context
 
-This project builds a name-pronunciation web app, hosted on a DigitalOcean droplet. The London School of Economics is interested in using it. The app is a Node.js/Express server (`server.js`) serving static HTML from `public/` and persisting user-submitted audio in `recordings/`.
+This project builds a name-pronunciation web app, hosted on a DigitalOcean droplet. The London School of Economics is interested in using it. The app is a Node.js/Express server (`server.js`) serving static HTML from `public/` and persisting user-submitted audio in `recordings/` and student photos in `photos/`.
 
 The architect (the human you are working with) is Jason. Jason works in vanilla JavaScript (ES2022+), not TypeScript. There is no compilation step. JSDoc comments document public functions.
 
@@ -19,13 +19,13 @@ The architect (the human you are working with) is Jason. Jason works in vanilla 
 - **Once tests exist, every commit must pass them.** Fix tests before committing, or revert.
 - **Never use `git push --force`, `git push -f`, or `git reset --hard origin/<branch>`.** If you think you need them, stop and write to `architect-notes.md`.
 
-### The `recordings/` directory is off-limits
+### The `recordings/` and `photos/` directories are off-limits
 
-The `recordings/` directory holds user-submitted audio data — people's names in their own voices. This is sensitive personal data, especially given the LSE context (UK GDPR applies).
+The `recordings/` directory holds user-submitted audio — people's names in their own voices. The `photos/` directory holds user-submitted student photographs. Both are sensitive personal data, especially given the LSE context (UK GDPR applies).
 
-- **Never read, edit, write, or delete files inside `recordings/`.** If a task seems to require this, stop and write to `architect-notes.md` first.
-- **Never commit anything inside `recordings/`.** The pre-commit hook blocks this; do not bypass it.
-- **Storage logic that operates on `recordings/` is fine.** Code that reads/writes to that directory at runtime (in `server.js` etc.) is the entire point of the app. The restriction is on Claude touching the directory contents directly during development.
+- **Never read, edit, write, or delete files inside `recordings/` or `photos/`.** If a task seems to require this, stop and write to `architect-notes.md` first.
+- **Never commit anything inside `recordings/` or `photos/`.** The pre-commit hook blocks both; do not bypass it.
+- **Storage logic that operates on those directories is fine.** Code that reads/writes to them at runtime (in `server.js` etc.) is the entire point of the app. The restriction is on Claude touching the directory contents directly during development.
 
 ### Stopping and asking
 
@@ -65,14 +65,14 @@ Don't delete previous notes. The architect reads through them.
 
 ### Testing discipline
 
-Tests don't exist yet on this project. When you add them (or when adding new functionality):
+The project has a test suite: the built-in `node:test` runner, with tests in `test/`, run via `npm test`. The pre-commit hook runs it automatically. When adding new functionality:
 
 - **Every new public function gets a test.** Every bug fix includes a regression test.
 - **Run the full test suite before committing.** `npm test`.
 - **Don't disable failing tests to make the suite pass.** Fix the underlying issue, or fix the test and explain in the commit message. If unsure, stop and ask.
 - **Don't write tests that don't assert anything meaningful.** A test should fail if behaviour breaks.
 
-If you find yourself adding non-trivial logic without a corresponding test, that's a signal to add the test framework and write one.
+If you find yourself adding non-trivial logic without a corresponding test, that's a signal to write one.
 
 ### Code style
 
@@ -84,7 +84,7 @@ If you find yourself adding non-trivial logic without a corresponding test, that
 
 ### Security and privacy considerations
 
-This app handles audio of real people's names. Things to keep in mind:
+This app handles audio recordings, photographs, and short biographies of real people. Things to keep in mind:
 
 - **Input validation on filenames.** Never trust user-supplied filenames; sanitise before any filesystem operation. Path traversal (`../../etc/passwd`) and shell-metacharacter injection are the main risks.
 - **MIME type and size limits.** Recordings should have enforced size limits and content-type restrictions.
@@ -121,6 +121,8 @@ When responding to the architect (in commits, notes, or interactive sessions):
 - **The architect** — Jason
 - **The droplet** — the DigitalOcean VM where the app is deployed
 - **Recordings** — user-submitted audio files in `recordings/`, holding name pronunciations
+- **Photos** — user-submitted student photographs in `photos/`
+- **Personal link** — a student's private page at `/s/<token>`; the secret `token` is their only credential
 - **LSE** — London School of Economics, the intended institutional user
 
 ## Final Notes

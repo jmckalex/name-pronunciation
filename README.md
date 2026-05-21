@@ -53,6 +53,14 @@ Microphone access requires a secure context, but `localhost` counts as secure, s
 - Node.js 18 or later (LTS recommended)
 - Build tools for `better-sqlite3`: on Debian/Ubuntu, `sudo apt-get install build-essential python3`
 
+### Tests
+
+```bash
+npm test
+```
+
+The suite uses Node's built-in `node:test` runner — no extra dependencies — and currently covers the bio sanitiser and secure-token generation. A pre-commit hook runs it on every commit.
+
 ## Deployment
 
 The application is small enough to run on the cheapest tier of any cloud provider. A typical deployment uses a Linux VM running the Node process as a systemd service behind an nginx reverse proxy with a Let's Encrypt certificate.
