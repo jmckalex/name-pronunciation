@@ -11,6 +11,7 @@ const { sanitizeBio } = require('./lib/sanitize');
 const { generateToken } = require('./lib/tokens');
 const { parseGroupsDocument } = require('./lib/groups');
 const { renderGroupEmbed } = require('./lib/embed');
+const { studentCardMeta } = require('./lib/og');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -252,10 +253,27 @@ app.get('/c/:code', (req, res) => {
 
 // A student's public, read-only "card" — the link a student may choose to
 // share. It is addressed by `share_token`, a credential distinct from the
-// edit-link `token`, so a shared link never grants edit access. The page
-// fetches its data from /api/card/:shareToken.
+// edit-link `token`, so a shared link never grants edit access. The visible
+// page is rendered client-side from /api/card/:shareToken; the Open Graph /
+// Twitter Card tags are rendered server-side into the <head> so the link
+// unfurls into a preview when posted (link-preview crawlers do not run JS).
+const cardTemplate = fs.readFileSync(
+  path.join(__dirname, 'public', 'public-card.html'), 'utf8'
+);
 app.get('/p/:shareToken', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'public-card.html'));
+  const student = db.prepare(
+    'SELECT given_name, surname, phonetic, photo FROM students WHERE share_token = ?'
+  ).get(req.params.shareToken);
+  // Honour X-Forwarded-Proto so URLs are https behind a TLS-terminating proxy —
+  // many link-preview crawlers reject a non-https og:image.
+  const proto = String(req.headers['x-forwarded-proto'] || req.protocol)
+    .split(',')[0].trim();
+  const base = `${proto}://${req.get('host')}`;
+  const pageUrl = `${base}/p/${encodeURIComponent(req.params.shareToken)}`;
+  const meta = studentCardMeta(student, pageUrl, base);
+  // A function replacement keeps a `$` in a student's name from being read as
+  // a replacement pattern.
+  res.type('html').send(cardTemplate.replace('<!--OG-->', () => meta));
 });
 
 app.use(express.static('public'));
