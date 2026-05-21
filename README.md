@@ -21,7 +21,7 @@ Each student gets a personal page — reached through a private link — to reco
 
 **For the reader.** A separate page lists every student grouped alphabetically by surname — each with their photo (or initials), name, phonetic spelling, and an inline audio player — behind a live search filter.
 
-**For the administrator.** A password-protected admin page (`/admin.html`) shows the whole student roster in a searchable, sortable table that stays responsive even with many thousands of students. A detail panel shows each student's photo and personal link and lets their record be corrected, including their bio; records can also be selected and deleted in bulk. A roster can be pre-loaded by uploading a spreadsheet (see "Importing a roster" below), and every student's personal link can be exported as a CSV for the institution to send out by mail-merge.
+**For the administrator.** A password-protected admin page (`/admin.html`) shows the whole student roster in a searchable, sortable table that stays responsive even with many thousands of students. A detail panel shows each student's photo and personal link and lets their record be corrected, including their bio; records can also be selected and deleted in bulk. A roster can be pre-loaded by uploading a spreadsheet (see "Importing a roster" below), and every student's personal link can be exported as a CSV for the institution to send out by mail-merge. Students can also be organised into **course groups** — lectures, classes, and seminars — each with its own page (see "Course groups" below).
 
 **Behind the scenes.** A small Node/Express server, a SQLite database for the student roster, and audio recordings plus student photos stored on disk. No external services, no third-party APIs, nothing to pay for.
 
@@ -30,6 +30,30 @@ Each student gets a personal page — reached through a private link — to reco
 Rather than waiting for every student to submit, an administrator can pre-load the roster from a spreadsheet. On the admin page, upload an `.xlsx` or `.csv` file: each row is one student, and columns are matched to fields by their header name — student ID, given name, surname, email, programme, department, phonetic, and about. Student ID, given name, and surname are required; unrecognised columns are reported and ignored.
 
 Students are matched by student ID, so re-uploading a corrected sheet updates existing records rather than duplicating them. A blank cell never overwrites data already held, so an administrative re-upload cannot erase a student's recording or other contributed content.
+
+## Course groups
+
+Students can be organised into the teaching groups they belong to — lectures, classes, and seminars — so that the reader, or anyone preparing for a smaller event, can work through one group at a time rather than the whole roster. Each group has its own page at `/g/<code>` listing just its members.
+
+Groups are defined by uploading a JSON file on the admin page:
+
+```json
+{
+  "groups": [
+    { "type": "lecture", "courseCode": "PH426",
+      "title": "Philosophy of Science",
+      "students": [100234, 100567] },
+    { "type": "class", "courseCode": "PH426", "number": 1,
+      "students": [100234] },
+    { "type": "seminar", "courseCode": "EC420", "number": 2,
+      "students": [100567] }
+  ]
+}
+```
+
+Each group has a `type` (`lecture`, `class`, or `seminar`), a `courseCode`, and a list of `students` given by student ID. A class or seminar also has a `number`; a lecture does not (a course has only one). An optional `title` gives the page a human-readable heading. The group's page code is derived from these — `PH426lecture`, `PH426class1`, `EC420seminar2` — so the page above is reached at `/g/PH426class1`.
+
+Groups are matched by that code: re-uploading a file adds or updates the groups it contains and leaves any others untouched. The admin page reports what was added, updated, and left unchanged, and flags any student IDs not found in the roster. It lists every group with its link (also exportable as a CSV), and a "Remove all groups" action clears them for a fresh start.
 
 ## Quick start (local development)
 
@@ -165,7 +189,7 @@ This application processes voice recordings, photographs, and short written biog
 
 Each student reaches their own page through a per-student secret link (`/s/<token>`) — a 128-bit unguessable token, exported from the admin page for the institution to distribute (by mail-merge; the app does not send email itself). A leaked link exposes only that one student's page. The tokens do not expire and cannot currently be revoked from the UI; adding revocation would be a small change.
 
-The reader page, by contrast, is still open to anyone with the URL, and `GET /api/students` (which it uses) and the `/photos` and `/recordings` directories are served publicly. Before deployment you should restrict the reader page to the person reading at the ceremony — e.g. via HTTP basic auth in nginx, or an institutional SSO integration — and consider whether the public roster API and media directories should be locked down with it.
+The reader page, by contrast, is still open to anyone with the URL, and `GET /api/students` (which it uses) and the `/photos` and `/recordings` directories are served publicly. The course-group pages (`/g/<code>` and the `GET /api/groups/:code` data behind them) are public on the same footing: the group code is not a secret, so anyone who can guess or is given one — `PH426class1` and the like are short and predictable — can see that group's photos, names, and recordings. Before deployment you should restrict the reader and group pages to the people who need them — e.g. via HTTP basic auth in nginx, or an institutional SSO integration — and consider whether the public roster and group APIs and the media directories should be locked down with them. (The admin-only group *management* endpoints — upload, list, CSV export, and delete — are already behind the admin password; only the per-group viewing pages are open.)
 
 The HTTP Basic protection on the admin page is deliberately minimal, to keep the surface area small and the code easy to audit; a stronger scheme can be added — see "Future work".
 
