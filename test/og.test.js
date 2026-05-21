@@ -30,10 +30,10 @@ test('studentCardMeta uses the student photo as the image when there is one', ()
   assert.ok(!meta.includes('og-card.png'));
 });
 
-test('studentCardMeta falls back to the branded card image when there is no photo', () => {
+test('studentCardMeta points a photo-less student at their generated card image', () => {
   const meta = studentCardMeta(
     { given_name: 'David', surname: 'Abebe', phonetic: '', photo: null }, PAGE, BASE);
-  assert.ok(meta.includes('<meta property="og:image" content="https://x.ac.uk/og-card.png">'));
+  assert.ok(meta.includes('<meta property="og:image" content="https://x.ac.uk/p/abc/card.png">'));
   assert.ok(meta.includes('content="summary_large_image"'));
   assert.ok(meta.includes('<meta property="og:image:width" content="1200">'));
 });

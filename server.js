@@ -12,6 +12,7 @@ const { generateToken } = require('./lib/tokens');
 const { parseGroupsDocument } = require('./lib/groups');
 const { renderGroupEmbed } = require('./lib/embed');
 const { studentCardMeta } = require('./lib/og');
+const { renderStudentCard, isRenderableName } = require('./lib/card-image');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -274,6 +275,28 @@ app.get('/p/:shareToken', (req, res) => {
   // A function replacement keeps a `$` in a student's name from being read as
   // a replacement pattern.
   res.type('html').send(cardTemplate.replace('<!--OG-->', () => meta));
+});
+
+// The personalised Open Graph card image for a shared link — the picture that
+// appears when the link is posted somewhere that shows previews. It carries
+// the student's initials and name (see lib/card-image.js) and is generated on
+// the fly. Falls back to the generic public/og-card.png for an unrecognised
+// link, or a name the card's font cannot render.
+app.get('/p/:shareToken/card.png', async (req, res) => {
+  const genericCard = path.join(__dirname, 'public', 'og-card.png');
+  const student = db.prepare(
+    'SELECT given_name, surname, phonetic FROM students WHERE share_token = ?'
+  ).get(req.params.shareToken);
+  if (!student || !isRenderableName(`${student.given_name} ${student.surname}`)) {
+    return res.sendFile(genericCard);
+  }
+  try {
+    const png = await renderStudentCard(student);
+    res.set('Cache-Control', 'public, max-age=3600');
+    res.type('png').send(png);
+  } catch (err) {
+    res.sendFile(genericCard);
+  }
 });
 
 app.use(express.static('public'));
