@@ -9,6 +9,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const { sanitizeBio } = require('./lib/sanitize');
 const { generateToken } = require('./lib/tokens');
+const { parseGroupsDocument } = require('./lib/groups');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -78,6 +79,32 @@ if (untokenedStudents.length > 0) {
   backfillTokens(untokenedStudents);
   console.log(`Assigned secure-link tokens to ${untokenedStudents.length} student(s).`);
 }
+
+// Course groups — lectures, classes, and seminars. Each `groups` row is one
+// teaching group, identified in its URL (`/g/<code>`) by `code`; the
+// `group_members` join table records which students belong to it. Both are
+// populated by a JSON upload on the admin page. The unique index on `code` is
+// NOCASE so `/g/PH426class1` and `/g/ph426class1` cannot become two groups.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS groups (
+    id          INTEGER PRIMARY KEY,
+    code        TEXT NOT NULL,
+    type        TEXT NOT NULL,
+    course_code TEXT NOT NULL,
+    number      INTEGER,
+    title       TEXT,
+    created_at  DATETIME DEFAULT CURRENT_TIMESTAMP
+  )
+`);
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_groups_code ON groups(code COLLATE NOCASE)');
+db.exec(`
+  CREATE TABLE IF NOT EXISTS group_members (
+    group_id   INTEGER NOT NULL,
+    student_id INTEGER NOT NULL,
+    PRIMARY KEY (group_id, student_id)
+  )
+`);
+db.exec('CREATE INDEX IF NOT EXISTS idx_group_members_student ON group_members(student_id)');
 
 // --- File uploads from a student's profile page -----------------------------
 // One multer instance handles both the audio recording and the photo. The
@@ -194,6 +221,13 @@ app.get('/s/:token', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'student.html'));
 });
 
+// A course group's page. The code in the path identifies the group; the page
+// itself fetches its data from /api/groups/:code. An unknown code still serves
+// the page — it then shows a "group link not recognised" message.
+app.get('/g/:code', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'group.html'));
+});
+
 app.use(express.static('public'));
 app.use('/recordings', express.static(RECORDINGS_DIR));
 app.use('/photos', express.static(PHOTOS_DIR));
@@ -226,6 +260,19 @@ function removeUploadedFiles(files) {
       try { if (f.path && fs.existsSync(f.path)) fs.unlinkSync(f.path); } catch (_) { /* ignore */ }
     }
   }
+}
+
+/**
+ * Render a value as a quoted CSV cell. Doubles embedded quotes, and defuses
+ * spreadsheet formula injection by prefixing a leading =, +, -, @ (or control
+ * character) with an apostrophe.
+ * @param {*} value
+ * @returns {string}
+ */
+function csvCell(value) {
+  let s = String(value == null ? '' : value);
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return `"${s.replace(/"/g, '""')}"`;
 }
 
 // A student's own view of their roster row, addressed by their secret token.
@@ -315,13 +362,6 @@ app.get('/api/students/links.csv', requireAdmin, (req, res) => {
      ORDER BY surname COLLATE NOCASE, given_name COLLATE NOCASE
   `).all();
   const base = `${req.protocol}://${req.get('host')}`;
-  // Quote every cell, and defuse spreadsheet formula injection by prefixing a
-  // leading =, +, -, @ (or control char) with an apostrophe.
-  const csvCell = (value) => {
-    let s = String(value == null ? '' : value);
-    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-    return `"${s.replace(/"/g, '""')}"`;
-  };
   const lines = ['student_id,given_name,surname,email,link'];
   for (const r of rows) {
     const link = r.token ? `${base}/s/${r.token}` : '';
@@ -377,6 +417,7 @@ app.delete('/api/students/:id', requireAdmin, (req, res) => {
   ).get(req.params.id);
   if (row) {
     db.prepare('DELETE FROM students WHERE id = ?').run(req.params.id);
+    db.prepare('DELETE FROM group_members WHERE student_id = ?').run(req.params.id);
     deleteFileQuietly(RECORDINGS_DIR, row.recording_filename);
     deleteFileQuietly(PHOTOS_DIR, row.photo);
   }
@@ -399,6 +440,7 @@ app.post('/api/students/bulk-delete', requireAdmin, (req, res) => {
   }
   const selectFiles = db.prepare('SELECT recording_filename, photo FROM students WHERE id = ?');
   const deleteRow = db.prepare('DELETE FROM students WHERE id = ?');
+  const deleteMemberships = db.prepare('DELETE FROM group_members WHERE student_id = ?');
   const recordings = [];
   const photos = [];
   const removeAll = db.transaction(list => {
@@ -409,6 +451,7 @@ app.post('/api/students/bulk-delete', requireAdmin, (req, res) => {
       if (row.recording_filename) recordings.push(row.recording_filename);
       if (row.photo) photos.push(row.photo);
       deleteRow.run(id);
+      deleteMemberships.run(id);
       deleted++;
     }
     return deleted;
@@ -619,6 +662,162 @@ app.post('/api/import', requireAdmin, (req, res) => {
     } catch (err) {
       res.status(400).json({ error: err.message || 'Could not read the spreadsheet.' });
     }
+  });
+});
+
+// --- Course groups ----------------------------------------------------------
+// Groups (lectures, classes, seminars) are defined by a JSON upload — see
+// lib/groups.js for the document format. The import upserts by group code:
+// groups in the file are added or updated, groups not mentioned are left
+// untouched. A group's membership is replaced wholesale on every upsert.
+
+// In-memory upload handler for the groups JSON — the file is never persisted.
+const groupsUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 2 * 1024 * 1024 } // 2 MB — a group definition file is small
+}).single('file');
+
+// Prepared statements for the group upsert.
+const findGroupByCode = db.prepare('SELECT id FROM groups WHERE code = ? COLLATE NOCASE');
+const insertGroup = db.prepare(
+  'INSERT INTO groups (code, type, course_code, number, title) VALUES (?, ?, ?, ?, ?)'
+);
+const updateGroupRow = db.prepare(
+  'UPDATE groups SET type = ?, course_code = ?, number = ?, title = ? WHERE id = ?'
+);
+const clearGroupMembers = db.prepare('DELETE FROM group_members WHERE group_id = ?');
+const addGroupMember = db.prepare(
+  'INSERT OR IGNORE INTO group_members (group_id, student_id) VALUES (?, ?)'
+);
+const studentExistsById = db.prepare('SELECT 1 FROM students WHERE id = ?');
+
+/**
+ * Upsert a batch of parsed groups, inside one transaction. Each group is
+ * inserted or updated by its code, and its membership replaced. Student IDs
+ * not in the roster are skipped and reported.
+ * @param {object[]} groups parsed groups from parseGroupsDocument().
+ * @returns {{added:string[], updated:string[], unknownStudents:object[]}}
+ */
+const upsertGroups = db.transaction(groups => {
+  const added = [];
+  const updated = [];
+  const unknownStudents = [];
+  for (const g of groups) {
+    const existing = findGroupByCode.get(g.code);
+    let groupId;
+    if (existing) {
+      groupId = existing.id;
+      updateGroupRow.run(g.type, g.courseCode, g.number, g.title, groupId);
+      updated.push(g.code);
+    } else {
+      groupId = insertGroup.run(g.code, g.type, g.courseCode, g.number, g.title).lastInsertRowid;
+      added.push(g.code);
+    }
+    clearGroupMembers.run(groupId);
+    const unknown = [];
+    for (const sid of g.studentIds) {
+      if (studentExistsById.get(sid)) addGroupMember.run(groupId, sid);
+      else unknown.push(sid);
+    }
+    if (unknown.length > 0) unknownStudents.push({ code: g.code, ids: unknown });
+  }
+  return { added, updated, unknownStudents };
+});
+
+/**
+ * Every group with its member count, ordered for display. Shared by the admin
+ * list endpoint and the CSV export.
+ * @returns {object[]}
+ */
+function listGroupsWithCounts() {
+  return db.prepare(`
+    SELECT g.code, g.type, g.course_code, g.number, g.title,
+           COUNT(gm.student_id) AS member_count
+      FROM groups g
+      LEFT JOIN group_members gm ON gm.group_id = g.id
+     GROUP BY g.id
+     ORDER BY g.course_code COLLATE NOCASE, g.type, g.number
+  `).all();
+}
+
+// Import course groups from a JSON upload (admin only). Upserts by group code;
+// groups already stored that are not in the file are left untouched.
+app.post('/api/groups/import', requireAdmin, (req, res) => {
+  groupsUpload(req, res, (uploadErr) => {
+    if (uploadErr) {
+      const msg = uploadErr.code === 'LIMIT_FILE_SIZE'
+        ? 'File too large — 2 MB maximum.'
+        : 'Upload failed.';
+      return res.status(400).json({ error: msg });
+    }
+    if (!req.file) {
+      return res.status(400).json({ error: 'No file uploaded.' });
+    }
+    if (!(req.file.originalname || '').toLowerCase().endsWith('.json')) {
+      return res.status(400).json({ error: 'Unsupported file type — upload a .json file.' });
+    }
+    const { groups, errors } = parseGroupsDocument(req.file.buffer.toString('utf8'));
+    const { added, updated, unknownStudents } = upsertGroups(groups);
+    // Groups left alone — already stored, but not present in this upload.
+    const touched = new Set([...added, ...updated].map(c => c.toLowerCase()));
+    const untouched = listGroupsWithCounts()
+      .map(g => g.code)
+      .filter(code => !touched.has(code.toLowerCase()));
+    res.json({ success: true, added, updated, untouched, unknownStudents, errors });
+  });
+});
+
+// List every course group with its member count (admin only), for the admin
+// page's group directory.
+app.get('/api/groups', requireAdmin, (req, res) => {
+  res.json(listGroupsWithCounts());
+});
+
+// Remove every course group and all memberships (admin only) — the "clean
+// slate" action that pairs with the upsert-by-code import.
+app.delete('/api/groups', requireAdmin, (req, res) => {
+  const wipe = db.transaction(() => {
+    db.prepare('DELETE FROM group_members').run();
+    return db.prepare('DELETE FROM groups').run().changes;
+  });
+  res.json({ success: true, deleted: wipe() });
+});
+
+// Export every group's page link as a CSV (admin only). Registered before
+// GET /api/groups/:code so "links.csv" is not mistaken for a group code.
+app.get('/api/groups/links.csv', requireAdmin, (req, res) => {
+  const base = `${req.protocol}://${req.get('host')}`;
+  const lines = ['code,course_code,type,number,title,members,link'];
+  for (const r of listGroupsWithCounts()) {
+    lines.push([r.code, r.course_code, r.type, r.number, r.title,
+                r.member_count, `${base}/g/${r.code}`].map(csvCell).join(','));
+  }
+  res.set('Content-Type', 'text/csv; charset=utf-8');
+  res.set('Content-Disposition', 'attachment; filename="group-links.csv"');
+  res.send(lines.join('\r\n'));
+});
+
+// One group's data for its public /g/<code> page: the group's identity, and
+// the students in it — each with the fields the reader page shows, plus the
+// bio. The stored `about` is sanitised HTML, safe to render verbatim.
+app.get('/api/groups/:code', (req, res) => {
+  const group = db.prepare(
+    'SELECT id, code, type, course_code, number, title FROM groups WHERE code = ? COLLATE NOCASE'
+  ).get(req.params.code);
+  if (!group) {
+    return res.status(404).json({ error: 'This group link was not recognised.' });
+  }
+  const students = db.prepare(`
+    SELECT s.id, s.given_name, s.surname, s.phonetic, s.about, s.photo,
+           s.recording_filename
+      FROM group_members gm
+      JOIN students s ON s.id = gm.student_id
+     WHERE gm.group_id = ?
+     ORDER BY s.surname COLLATE NOCASE, s.given_name COLLATE NOCASE
+  `).all(group.id);
+  res.json({
+    code: group.code, type: group.type, courseCode: group.course_code,
+    number: group.number, title: group.title, students
   });
 });
 
