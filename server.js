@@ -10,6 +10,7 @@ const crypto = require('crypto');
 const { sanitizeBio } = require('./lib/sanitize');
 const { generateToken } = require('./lib/tokens');
 const { parseGroupsDocument } = require('./lib/groups');
+const { renderGroupEmbed } = require('./lib/embed');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -40,44 +41,59 @@ db.exec(`
     about              TEXT,
     photo              TEXT,
     token              TEXT,
+    share_token        TEXT,
     recording_filename TEXT,
     created_at         DATETIME DEFAULT CURRENT_TIMESTAMP
   )
 `);
 
-// Schema migration: the `token` column was added after the first release, so
-// an existing database needs it bolted on. A unique index enforces that no two
-// students share a token (SQLite permits multiple NULLs in a unique index,
-// which is fine — the backfill below fills them in).
+// Schema migration: each student carries two secrets. `token` is the credential
+// in their private edit link (/s/<token>); `share_token` is the credential in
+// the read-only link they may choose to share (/p/<share_token>). They are
+// distinct so that sharing the read-only link never exposes edit access. Both
+// columns were added after the first release, so an existing database needs
+// them bolted on; a unique index on each prevents collisions (SQLite permits
+// multiple NULLs in a unique index — the backfill below fills them in).
 const studentColumns = db.prepare('PRAGMA table_info(students)').all().map(c => c.name);
-if (!studentColumns.includes('token')) {
-  db.exec('ALTER TABLE students ADD COLUMN token TEXT');
+for (const col of ['token', 'share_token']) {
+  if (!studentColumns.includes(col)) {
+    db.exec(`ALTER TABLE students ADD COLUMN ${col} TEXT`);
+  }
 }
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_students_token ON students(token)');
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_students_share_token ON students(share_token)');
 
 const tokenExists = db.prepare('SELECT 1 FROM students WHERE token = ?');
+const shareTokenExists = db.prepare('SELECT 1 FROM students WHERE share_token = ?');
 
 /**
- * Generate a secure link token guaranteed not to collide with one already in
- * the database.
+ * Generate a random token that does not collide with one already stored in the
+ * given column's uniqueness index.
+ * @param {import('better-sqlite3').Statement} existsStmt a prepared
+ *   `SELECT 1 FROM students WHERE <column> = ?` statement.
  * @returns {string}
  */
-function generateUniqueToken() {
+function uniqueToken(existsStmt) {
   let token;
-  do { token = generateToken(); } while (tokenExists.get(token));
+  do { token = generateToken(); } while (existsStmt.get(token));
   return token;
 }
 
-// Mint tokens for any student that lacks one — every row on the first run
-// after this feature lands. New rows get a token at import time instead.
-const untokenedStudents = db.prepare('SELECT id FROM students WHERE token IS NULL').all();
-if (untokenedStudents.length > 0) {
-  const assignToken = db.prepare('UPDATE students SET token = ? WHERE id = ?');
-  const backfillTokens = db.transaction(rows => {
-    for (const r of rows) assignToken.run(generateUniqueToken(), r.id);
-  });
-  backfillTokens(untokenedStudents);
-  console.log(`Assigned secure-link tokens to ${untokenedStudents.length} student(s).`);
+// Backfill any student missing either token — every row on the first run after
+// each of these features landed. New rows are given both at import time.
+for (const [col, existsStmt, noun] of [
+  ['token', tokenExists, 'edit-link'],
+  ['share_token', shareTokenExists, 'share-link']
+]) {
+  const missing = db.prepare(`SELECT id FROM students WHERE ${col} IS NULL`).all();
+  if (missing.length > 0) {
+    const assign = db.prepare(`UPDATE students SET ${col} = ? WHERE id = ?`);
+    const backfill = db.transaction(rows => {
+      for (const r of rows) assign.run(uniqueToken(existsStmt), r.id);
+    });
+    backfill(missing);
+    console.log(`Assigned ${noun} tokens to ${missing.length} student(s).`);
+  }
 }
 
 // Course groups — lectures, classes, and seminars. Each `groups` row is one
@@ -234,6 +250,14 @@ app.get('/c/:code', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'course.html'));
 });
 
+// A student's public, read-only "card" — the link a student may choose to
+// share. It is addressed by `share_token`, a credential distinct from the
+// edit-link `token`, so a shared link never grants edit access. The page
+// fetches its data from /api/card/:shareToken.
+app.get('/p/:shareToken', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'public-card.html'));
+});
+
 app.use(express.static('public'));
 app.use('/recordings', express.static(RECORDINGS_DIR));
 app.use('/photos', express.static(PHOTOS_DIR));
@@ -285,9 +309,24 @@ function csvCell(value) {
 // The token is the credential, so no admin auth is required here.
 app.get('/api/me/:token', (req, res) => {
   const row = db.prepare(`
-    SELECT given_name, surname, phonetic, about, photo, recording_filename
+    SELECT given_name, surname, phonetic, about, photo, recording_filename, share_token
       FROM students WHERE token = ?
   `).get(req.params.token);
+  if (!row) {
+    return res.status(404).json({ error: 'This link was not recognised.' });
+  }
+  res.json(row);
+});
+
+// A student's public read-only card, addressed by their shareable token.
+// Returns only display fields — never a token or email — so a shared link
+// exposes a view of the student and nothing more (in particular, not the
+// edit-link credential).
+app.get('/api/card/:shareToken', (req, res) => {
+  const row = db.prepare(`
+    SELECT given_name, surname, phonetic, about, photo, recording_filename
+      FROM students WHERE share_token = ?
+  `).get(req.params.shareToken);
   if (!row) {
     return res.status(404).json({ error: 'This link was not recognised.' });
   }
@@ -531,8 +570,8 @@ function cellToString(value) {
 // Prepared statements for the upsert.
 const findStudent = db.prepare('SELECT id FROM students WHERE id = ?');
 const insertStudent = db.prepare(`
-  INSERT INTO students (id, given_name, surname, phonetic, email, programme, department, about, photo, token)
-  VALUES (@id, @given_name, @surname, @phonetic, @email, @programme, @department, @about, @photo, @token)
+  INSERT INTO students (id, given_name, surname, phonetic, email, programme, department, about, photo, token, share_token)
+  VALUES (@id, @given_name, @surname, @phonetic, @email, @programme, @department, @about, @photo, @token, @share_token)
 `);
 
 /**
@@ -544,7 +583,11 @@ const insertStudent = db.prepare(`
  */
 function upsertStudent(rec) {
   if (!findStudent.get(rec.id)) {
-    const params = { id: rec.id, token: generateUniqueToken() };
+    const params = {
+      id: rec.id,
+      token: uniqueToken(tokenExists),
+      share_token: uniqueToken(shareTokenExists)
+    };
     for (const col of IMPORTABLE_COLUMNS) params[col] = rec[col] || null;
     insertStudent.run(params);
     return 'inserted';
@@ -861,6 +904,34 @@ app.get('/api/courses/:code', (req, res) => {
       students: membersOf.all(g.id)
     }))
   });
+});
+
+// A course group rendered as a self-contained HTML fragment, for embedding the
+// group's pronunciation list inside another web page (see lib/embed.js). The
+// response is the fragment itself, served as text/html. Public, like the group
+// page. A cross-origin page can embed it server-side or in an <iframe>;
+// fetching it from client-side script on another origin would additionally
+// need a CORS header, which is deliberately not set here — see the README.
+app.get('/api/groups/:code/embed.html', (req, res) => {
+  const group = db.prepare(
+    'SELECT id, code, type, course_code, number, title FROM groups WHERE code = ? COLLATE NOCASE'
+  ).get(req.params.code);
+  if (!group) {
+    return res.status(404).type('text/plain').send('Group not found.');
+  }
+  const students = db.prepare(`
+    SELECT s.given_name, s.surname, s.phonetic, s.photo, s.recording_filename
+      FROM group_members gm
+      JOIN students s ON s.id = gm.student_id
+     WHERE gm.group_id = ?
+     ORDER BY s.surname COLLATE NOCASE, s.given_name COLLATE NOCASE
+  `).all(group.id);
+  const baseUrl = `${req.protocol}://${req.get('host')}`;
+  const fragment = renderGroupEmbed({
+    code: group.code, type: group.type, courseCode: group.course_code,
+    number: group.number, title: group.title
+  }, students, baseUrl);
+  res.type('text/html; charset=utf-8').send(fragment);
 });
 
 app.listen(PORT, '127.0.0.1', () => {
