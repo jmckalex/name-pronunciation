@@ -1,0 +1,210 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+
+  "permissions": {
+    "deny": [
+      "Read(/Users/jalex/.ssh/**)",
+      "Read(/Users/jalex/.aws/**)",
+      "Read(/Users/jalex/.config/**)",
+      "Read(/Users/jalex/.gnupg/**)",
+      "Read(/Users/jalex/Library/Keychains/**)",
+      "Read(/Users/jalex/.netrc)",
+      "Read(/Users/jalex/.zsh_history)",
+      "Read(/Users/jalex/.bash_history)",
+      "Read(/etc/**)",
+      "Read(/private/etc/**)",
+      "Edit(/Users/jalex/.ssh/**)",
+      "Edit(/Users/jalex/.aws/**)",
+      "Edit(/Users/jalex/.config/**)",
+      "Edit(/Users/jalex/.gnupg/**)",
+      "Edit(/etc/**)",
+      "Edit(/private/etc/**)",
+      "Write(/Users/jalex/.ssh/**)",
+      "Write(/Users/jalex/.aws/**)",
+      "Write(/Users/jalex/.config/**)",
+      "Write(/Users/jalex/.gnupg/**)",
+      "Write(/etc/**)",
+      "Write(/private/etc/**)",
+
+      "Read(.env)",
+      "Read(.env.*)",
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Read(secrets/**)",
+      "Read(**/secrets/**)",
+      "Read(**/*.pem)",
+      "Read(**/*.key)",
+      "Read(**/id_rsa*)",
+      "Read(**/id_ed25519*)",
+
+      "Edit(recordings/**)",
+      "Write(recordings/**)",
+      "Bash(rm recordings/**)",
+      "Bash(rm -rf recordings*)",
+      "Bash(rm -r recordings*)",
+
+      "Bash(sudo *)",
+      "Bash(sudo)",
+      "Bash(su *)",
+      "Bash(su)",
+
+      "Bash(rm -rf /*)",
+      "Bash(rm -rf ~*)",
+      "Bash(rm -rf $HOME*)",
+      "Bash(rm -rf /Users/*)",
+      "Bash(rm -rf /System/*)",
+      "Bash(rm -rf /Library/*)",
+      "Bash(rm -rf /private/*)",
+      "Bash(rm -rf /etc/*)",
+      "Bash(rm -rf /var/*)",
+      "Bash(rm -rf /tmp/*)",
+      "Bash(rm -rf /usr/*)",
+
+      "Bash(git push --force *)",
+      "Bash(git push -f *)",
+      "Bash(git push --force-with-lease *)",
+      "Bash(git push *main*)",
+      "Bash(git push *master*)",
+      "Bash(git push origin main*)",
+      "Bash(git push origin master*)",
+      "Bash(git reset --hard origin/*)",
+      "Bash(git checkout main)",
+      "Bash(git checkout master)",
+      "Bash(git branch -D main)",
+      "Bash(git branch -D master)",
+
+      "Bash(npm publish *)",
+      "Bash(npm publish)",
+      "Bash(yarn publish *)",
+      "Bash(pnpm publish *)",
+
+      "Bash(curl * | sh)",
+      "Bash(curl * | bash)",
+      "Bash(wget * | sh)",
+      "Bash(wget * | bash)",
+      "Bash(ssh *)",
+      "Bash(scp *)",
+      "Bash(rsync *)",
+
+      "Bash(doctl *)",
+
+      "Bash(launchctl *)",
+      "Bash(defaults write *)",
+      "Bash(killall *)",
+      "Bash(shutdown *)",
+      "Bash(reboot *)",
+      "Bash(diskutil *)",
+      "Bash(mount *)",
+      "Bash(umount *)"
+    ],
+
+    "allow": [
+      "Read",
+      "Edit",
+      "Write",
+      "Glob",
+      "Grep",
+
+      "Bash(npm *)",
+      "Bash(npx *)",
+      "Bash(node *)",
+      "Bash(node server.js)",
+
+      "Bash(git status)",
+      "Bash(git status *)",
+      "Bash(git diff)",
+      "Bash(git diff *)",
+      "Bash(git log)",
+      "Bash(git log *)",
+      "Bash(git show *)",
+      "Bash(git branch)",
+      "Bash(git branch *)",
+      "Bash(git checkout -b *)",
+      "Bash(git checkout agent-*)",
+      "Bash(git checkout feature/*)",
+      "Bash(git checkout fix/*)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git stash *)",
+      "Bash(git rev-parse *)",
+      "Bash(git config --get *)",
+      "Bash(git config --local *)",
+      "Bash(git ls-files *)",
+      "Bash(git remote -v)",
+      "Bash(git fetch *)",
+      "Bash(git merge-base *)",
+      "Bash(git tag *)",
+
+      "Bash(ls *)",
+      "Bash(pwd)",
+      "Bash(cat *)",
+      "Bash(head *)",
+      "Bash(tail *)",
+      "Bash(wc *)",
+      "Bash(find . *)",
+      "Bash(rg *)",
+      "Bash(grep *)",
+      "Bash(sort *)",
+      "Bash(uniq *)",
+      "Bash(awk *)",
+      "Bash(sed *)",
+      "Bash(cut *)",
+      "Bash(tr *)",
+      "Bash(mkdir -p *)",
+      "Bash(touch *)",
+      "Bash(cp *)",
+      "Bash(mv *)",
+      "Bash(rm public/**)",
+      "Bash(rm server.js*)",
+      "Bash(rm *.js)",
+      "Bash(rm *.json)",
+      "Bash(rm *.md)",
+      "Bash(rm -rf node_modules)",
+      "Bash(rm -rf dist)",
+      "Bash(rm -rf build)",
+      "Bash(rm -rf coverage)",
+
+      "Bash(./scripts/*)",
+      "Bash(bash scripts/*)",
+      "Bash(sh scripts/*)",
+
+      "Bash(lsof -i :*)",
+      "Bash(curl http://localhost:*)",
+      "Bash(curl http://127.0.0.1:*)",
+
+      "WebFetch(domain:registry.npmjs.org)",
+      "WebFetch(domain:nodejs.org)",
+      "WebFetch(domain:github.com)",
+      "WebFetch(domain:raw.githubusercontent.com)",
+      "WebFetch(domain:developer.mozilla.org)",
+      "WebFetch(domain:expressjs.com)",
+      "WebFetch(domain:docs.digitalocean.com)"
+    ],
+
+    "ask": [
+      "WebFetch",
+      "WebSearch",
+      "Bash(brew *)",
+      "Bash(open *)",
+      "Bash(git push *)"
+    ],
+
+    "defaultMode": "ask",
+
+    "additionalDirectories": []
+  },
+
+  "hooks": {
+    "Stop": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "afplay /System/Library/Sounds/Glass.aiff 2>/dev/null || true"
+          }
+        ]
+      }
+    ]
+  }
+}

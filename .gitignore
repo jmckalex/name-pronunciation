@@ -25,3 +25,29 @@ Thumbs.db
 .vscode/
 .idea/
 *.swp
+
+# Merge these into your existing .gitignore (or create one if absent).
+
+# User-submitted audio — never commit
+recordings/
+!recordings/.gitkeep
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Node
+node_modules/
+npm-debug.log*
+
+# OS
+.DS_Store
+
+# Editor
+.vscode/
+.idea/
+*.swp
