@@ -136,6 +136,20 @@ app.get('/api/students', (req, res) => {
   res.json(rows);
 });
 
+// Full detail for one student (admin only) — includes the fields the summary
+// list omits, for the admin detail panel.
+app.get('/api/students/:id', requireAdmin, (req, res) => {
+  const row = db.prepare(`
+    SELECT id, given_name, surname, phonetic, email, programme,
+           department, about, photo, recording_filename, created_at
+      FROM students WHERE id = ?
+  `).get(req.params.id);
+  if (!row) {
+    return res.status(404).json({ error: 'Student not found' });
+  }
+  res.json(row);
+});
+
 // Update a student's text fields (admin only). The recording and photo files
 // are not editable here — only the name and roster metadata.
 app.put('/api/students/:id', requireAdmin, (req, res) => {
